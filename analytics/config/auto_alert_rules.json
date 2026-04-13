@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "rules": [
+    {
+      "id": "overall_critical",
+      "severity": "critical",
+      "sync_critical_threshold": "overall",
+      "title_template": "CRITICAL: {supplier_name} ({supplier_id}) — overall risk exceeds critical threshold",
+      "condition_expr": "overall >= 28"
+    }
+  ]
+}

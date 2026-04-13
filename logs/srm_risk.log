@@ -1,0 +1,9 @@
+10:29:56 │ INFO    │ corr=- │ analytics.srm_store          │ SQLite ready at /Users/ayeshapisari/Desktop/Supply_Risk_Management/Srm_Updated/srm_data/srm.sqlite
+10:29:56 │ INFO    │ corr=- │ analytics.risk_api           │ Loading data from /Users/ayeshapisari/Desktop/Supply_Risk_Management/Srm_Updated/Processed_data
+10:29:56 │ INFO    │ corr=- │ analytics.risk_api           │ Loaded: PO=24999 rows, Suppliers=184, Materials=23, Links=239
+10:29:56 │ INFO    │ corr=- │ analytics.risk_api           │ Financial proxy config loaded — 21 direct overrides, 6 domain proxies
+10:29:56 │ INFO    │ corr=- │ analytics.risk_api           │ CLEAN: 184 suppliers → 173 (removed 11). MCO derived for 19. PO lines: 24999 → 20898
+10:29:56 │ DEBUG   │ corr=- │ analytics.risk_api           │ CLEAN: removed supplier IDs: ['V012', 'V024', 'V031', 'V075', 'V080', 'V090', 'V104', 'V134', 'V149', 'V158', 'V177']
+10:29:56 │ INFO    │ corr=- │ analytics.risk_api           │ KPI BUILD: 20898 PO lines enriched. Delay mean=0.29, Quality mean=87.55, Fill mean=87.59%, Rej mean=12.42%
+10:29:56 │ INFO    │ corr=- │ analytics.risk_api           │ RiskEngine ready — 173 clean suppliers, 20898 PO lines, 12 countries
+10:29:56 │ INFO    │ corr=- │ analytics.srm_scheduler      │ Background scheduler disabled (SRM_SCHEDULER_ENABLED)

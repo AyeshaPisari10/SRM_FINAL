@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Supply Risk Management — Live Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --card: #1a1d27;
+    --border: #2a2d3a;
+    --text: #e4e6eb;
+    --muted: #8b8fa3;
+    --accent: #6366f1;
+    --accent-hover: #818cf8;
+    --low: #22c55e;
+    --medium: #f59e0b;
+    --high: #f97316;
+    --critical: #ef4444;
+    --blue: #3b82f6;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .header {
+    background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
+    padding: 24px 32px;
+    border-bottom: 1px solid var(--border);
+  }
+  .header h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; }
+  .header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+
+  /* Filters */
+  .filters {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr auto;
+    gap: 16px;
+    align-items: end;
+  }
+  .filter-group label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+  }
+  .filter-group select {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 14px;
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%238b8fa3' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+  }
+  .filter-group select:focus { outline: none; border-color: var(--accent); }
+  .fetch-btn {
+    padding: 10px 28px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    min-width: 140px;
+    height: 42px;
+  }
+  .fetch-btn:hover { background: var(--accent-hover); }
+  .fetch-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .fetch-btn.loading {
+    background: var(--border);
+    pointer-events: none;
+  }
+
+  /* Fetch info bar */
+  .fetch-info {
+    margin-top: 16px;
+    padding: 12px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .fetch-info.visible { display: flex; }
+  .fetch-info .timestamp { color: var(--blue); font-weight: 500; }
+  .fetch-info .duration { color: var(--accent); }
+  .fetch-info .sources { display: flex; gap: 8px; }
+  .fetch-info .source-tag {
+    padding: 2px 8px;
+    background: rgba(99,102,241,0.15);
+    border: 1px solid rgba(99,102,241,0.3);
+    border-radius: 4px;
+    font-size: 11px;
+    color: var(--accent-hover);
+  }
+
+  /* Results */
+  .results { margin-top: 24px; }
+  .risk-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .risk-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .risk-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+  }
+  .risk-card.low::before { background: var(--low); }
+  .risk-card.medium::before { background: var(--medium); }
+  .risk-card.high::before { background: var(--high); }
+  .risk-card.critical::before { background: var(--critical); }
+  .risk-card .card-title {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .risk-card .score {
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .risk-card .level {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 3px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .level-LOW { background: rgba(34,197,94,0.15); color: var(--low); }
+  .level-MEDIUM { background: rgba(245,158,11,0.15); color: var(--medium); }
+  .level-HIGH { background: rgba(249,115,22,0.15); color: var(--high); }
+  .level-CRITICAL { background: rgba(239,68,68,0.15); color: var(--critical); }
+
+  /* Components breakdown */
+  .components-section {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .components-section h3 {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 14px;
+  }
+  .comp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .comp-row:last-child { border: none; }
+  .comp-name { font-size: 13px; color: var(--muted); flex: 1; }
+  .comp-bar-wrap { flex: 2; margin: 0 16px; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+  .comp-bar { height: 100%; border-radius: 3px; transition: width 0.5s ease; }
+  .comp-val { font-size: 13px; font-weight: 600; min-width: 45px; text-align: right; }
+
+  /* Live data section */
+  .live-section {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .live-section h3 { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+  .live-item {
+    padding: 8px 12px;
+    background: var(--bg);
+    border-radius: 6px;
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+  .live-item .label { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+  .live-item .value { margin-top: 2px; }
+
+  /* Supplier info */
+  .supplier-info {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .info-item .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .info-item .value { font-size: 15px; font-weight: 600; margin-top: 2px; }
+
+  .empty-state {
+    text-align: center;
+    padding: 80px 20px;
+    color: var(--muted);
+  }
+  .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+  .error-msg { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; padding: 12px 16px; border-radius: 8px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Supply Risk Management</h1>
+  <p>Live risk analysis — data fetched in real-time from yfinance, Finnhub, Open-Meteo, USGS, GDACS, Google News</p>
+</div>
+
+<div class="container">
+  <div class="filters">
+    <div class="filter-group">
+      <label>Risk Type</label>
+      <select id="riskType">
+        <option value="all">All Risks</option>
+        <option value="financial">Financial Risk</option>
+        <option value="geopolitical">Geopolitical Risk</option>
+        <option value="performance">Performance Risk</option>
+        <option value="dependency">Dependency Risk</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Supplier</label>
+      <select id="supplier"><option value="">Loading...</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Country</label>
+      <select id="country"><option value="">Loading...</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Material</label>
+      <select id="material"><option value="">All</option></select>
+    </div>
+    <button class="fetch-btn" id="fetchBtn" onclick="fetchRisk()">Fetch Live Data</button>
+  </div>
+
+  <div class="fetch-info" id="fetchInfo">
+    <div>
+      Fetched at: <span class="timestamp" id="fetchTime"></span>
+      &nbsp;&middot;&nbsp; Duration: <span class="duration" id="fetchDuration"></span>
+    </div>
+    <div class="sources" id="dataSources"></div>
+  </div>
+
+  <div class="results" id="results">
+    <div class="empty-state">
+      <div class="icon">&#9889;</div>
+      <p>Select filters and click <strong>Fetch Live Data</strong></p>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', loadFilters);
+
+async function loadFilters() {
+  try {
+    const r = await fetch('/api/filters');
+    const d = await r.json();
+
+    const supSel = document.getElementById('supplier');
+    supSel.innerHTML = '<option value="">— Select Supplier —</option>';
+    d.suppliers.forEach(s => {
+      supSel.innerHTML += `<option value="${s.supplier_id}">${s.supplier_id} — ${s.supplier_name} (${s.country})</option>`;
+    });
+
+    const cSel = document.getElementById('country');
+    cSel.innerHTML = '<option value="">— Select Country —</option>';
+    d.countries.forEach(c => {
+      cSel.innerHTML += `<option value="${c}">${c}</option>`;
+    });
+
+    const mSel = document.getElementById('material');
+    mSel.innerHTML = '<option value="">All Materials</option>';
+    d.materials.forEach(m => {
+      mSel.innerHTML += `<option value="${m.material_code}">${m.material_code} — ${m.material_class} / ${m.material_subclass}</option>`;
+    });
+  } catch(e) {
+    console.error('Failed to load filters', e);
+  }
+}
+
+async function fetchRisk() {
+  const btn = document.getElementById('fetchBtn');
+  const riskType = document.getElementById('riskType').value;
+  const supplierId = document.getElementById('supplier').value;
+  const country = document.getElementById('country').value;
+
+  btn.textContent = 'Fetching...';
+  btn.classList.add('loading');
+
+  const startTime = performance.now();
+  try {
+    const r = await fetch('/api/risk', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ risk_type: riskType, supplier_id: supplierId || null, country: country || null })
+    });
+    const data = await r.json();
+    const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+
+    if (data.error) {
+      document.getElementById('results').innerHTML = `<div class="error-msg">${data.error}</div>`;
+      hideFetchInfo();
+    } else {
+      showFetchInfo(data, elapsed);
+      renderResults(riskType, data);
+    }
+  } catch(e) {
+    document.getElementById('results').innerHTML = `<div class="error-msg">Request failed: ${e.message}</div>`;
+    hideFetchInfo();
+  } finally {
+    btn.textContent = 'Fetch Live Data';
+    btn.classList.remove('loading');
+  }
+}
+
+function showFetchInfo(data, elapsed) {
+  const el = document.getElementById('fetchInfo');
+  el.classList.add('visible');
+  const ts = data.fetched_at || new Date().toISOString();
+  document.getElementById('fetchTime').textContent = new Date(ts).toLocaleString();
+  document.getElementById('fetchDuration').textContent = elapsed + 's';
+
+  const srcEl = document.getElementById('dataSources');
+  const sources = data.data_sources || [];
+  if (data.financial) sources.push(...(data.financial.data_sources || []));
+  if (data.geopolitical) sources.push(...(data.geopolitical.data_sources || []));
+  const unique = [...new Set(sources)];
+  srcEl.innerHTML = unique.map(s => `<span class="source-tag">${s}</span>`).join('');
+}
+
+function hideFetchInfo() {
+  document.getElementById('fetchInfo').classList.remove('visible');
+}
+
+function renderResults(riskType, data) {
+  const el = document.getElementById('results');
+  if (riskType === 'all') {
+    el.innerHTML = renderAllRisks(data);
+  } else if (riskType === 'financial') {
+    el.innerHTML = renderSupplierInfo(data) + renderSingleRisk('Financial Risk', data, 'financial_risk_score', 'financial_risk_level')
+      + renderComponents(data.components || {}) + renderFinancialDetails(data);
+  } else if (riskType === 'geopolitical') {
+    el.innerHTML = renderSupplierInfo(data) + renderSingleRisk('Geopolitical Risk', data, 'geopolitical_risk_score', 'geopolitical_risk_level')
+      + renderComponents(data.components || {}) + renderLiveData(data.live_data || {});
+  } else if (riskType === 'performance') {
+    el.innerHTML = renderSupplierInfo(data) + renderSingleRisk('Performance Risk', data, 'performance_risk_score', 'performance_risk_level')
+      + renderComponents(data.components || {}) + renderPerfDetails(data);
+  } else if (riskType === 'dependency') {
+    el.innerHTML = renderSupplierInfo(data) + renderSingleRisk('Dependency Risk', data, 'dependency_risk_score', 'dependency_risk_level')
+      + renderComponents(data.components || {}) + renderDepDetails(data);
+  }
+}
+
+function renderSupplierInfo(data) {
+  return `<div class="supplier-info">
+    <div class="info-item"><div class="label">Supplier ID</div><div class="value">${data.supplier_id || '—'}</div></div>
+    <div class="info-item"><div class="label">Name</div><div class="value">${data.supplier_name || '—'}</div></div>
+    <div class="info-item"><div class="label">Country</div><div class="value">${data.country || '—'}</div></div>
+    ${data.domain ? `<div class="info-item"><div class="label">Domain</div><div class="value">${data.domain}</div></div>` : ''}
+    ${data.proxy_ticker ? `<div class="info-item"><div class="label">Proxy Ticker</div><div class="value">${data.proxy_ticker}</div></div>` : ''}
+  </div>`;
+}
+
+function levelClass(level) {
+  return (level || '').toLowerCase();
+}
+
+function renderSingleRisk(title, data, scoreKey, levelKey) {
+  const score = data[scoreKey];
+  const level = data[levelKey] || 'UNKNOWN';
+  return `<div class="risk-cards"><div class="risk-card ${levelClass(level)}">
+    <div class="card-title">${title}</div>
+    <div class="score">${score != null ? score : '—'}</div>
+    <span class="level level-${level}">${level}</span>
+  </div></div>`;
+}
+
+function renderAllRisks(data) {
+  const items = [
+    {t: 'Performance', d: data.performance, sk: 'performance_risk_score', lk: 'performance_risk_level'},
+    {t: 'Financial', d: data.financial, sk: 'financial_risk_score', lk: 'financial_risk_level'},
+    {t: 'Geopolitical', d: data.geopolitical, sk: 'geopolitical_risk_score', lk: 'geopolitical_risk_level'},
+    {t: 'Dependency', d: data.dependency, sk: 'dependency_risk_score', lk: 'dependency_risk_level'},
+  ];
+  const overall = data.overall_risk_score;
+  const olevel = data.overall_risk_level || 'UNKNOWN';
+
+  let cards = `<div class="risk-cards">
+    <div class="risk-card ${levelClass(olevel)}">
+      <div class="card-title">Overall Risk</div>
+      <div class="score">${overall != null ? overall : '—'}</div>
+      <span class="level level-${olevel}">${olevel}</span>
+    </div>`;
+  items.forEach(i => {
+    const s = i.d ? i.d[i.sk] : null;
+    const l = i.d ? i.d[i.lk] : 'UNKNOWN';
+    cards += `<div class="risk-card ${levelClass(l)}">
+      <div class="card-title">${i.t}</div>
+      <div class="score">${s != null ? s : '—'}</div>
+      <span class="level level-${l}">${l}</span>
+    </div>`;
+  });
+  cards += '</div>';
+
+  let details = '';
+  items.forEach(i => {
+    if (i.d && i.d.components) {
+      details += `<div class="components-section"><h3>${i.t} — Components</h3>` + renderCompRows(i.d.components) + '</div>';
+    }
+  });
+
+  if (data.financial && data.financial.yfinance_data) {
+    details += renderFinancialDetails(data.financial);
+  }
+  if (data.geopolitical && data.geopolitical.live_data) {
+    details += renderLiveData(data.geopolitical.live_data);
+  }
+
+  return renderSupplierInfo(data) + cards + details;
+}
+
+function renderComponents(comps) {
+  return `<div class="components-section"><h3>Risk Components</h3>${renderCompRows(comps)}</div>`;
+}
+
+function renderCompRows(comps) {
+  let html = '';
+  for (const [k, v] of Object.entries(comps)) {
+    if (v == null) continue;
+    const val = typeof v === 'number' ? v.toFixed(1) : v;
+    const pct = Math.min(100, Math.max(0, typeof v === 'number' ? v : 0));
+    const color = pct < 25 ? 'var(--low)' : pct < 50 ? 'var(--medium)' : pct < 75 ? 'var(--high)' : 'var(--critical)';
+    const name = k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    html += `<div class="comp-row">
+      <span class="comp-name">${name}</span>
+      <div class="comp-bar-wrap"><div class="comp-bar" style="width:${pct}%;background:${color}"></div></div>
+      <span class="comp-val">${val}</span>
+    </div>`;
+  }
+  return html;
+}
+
+function renderFinancialDetails(data) {
+  const yf = data.yfinance_data || {};
+  const fh = data.finnhub_data || {};
+  let html = '<div class="live-section"><h3>Live Financial Data (yfinance + Finnhub)</h3>';
+  const items = [
+    ['Company', yf.company_name], ['Sector', yf.sector],
+    ['Debt/Equity', yf.debt_to_equity != null ? yf.debt_to_equity.toFixed(3) : '—'],
+    ['Current Ratio', yf.current_ratio != null ? yf.current_ratio.toFixed(3) : '—'],
+    ['Profit Margin', yf.profit_margin_pct != null ? yf.profit_margin_pct.toFixed(2) + '%' : '—'],
+    ['Daily Volatility', yf.daily_volatility != null ? (yf.daily_volatility * 100).toFixed(2) + '%' : '—'],
+    ['Annual Return', yf.annual_return != null ? (yf.annual_return * 100).toFixed(1) + '%' : '—'],
+    ['Market Cap', yf.market_cap != null ? '$' + (yf.market_cap / 1e9).toFixed(1) + 'B' : '—'],
+    ['Finnhub News (30d)', `${fh.total_articles || 0} total, ${fh.negative_articles || 0} negative`],
+  ];
+  items.forEach(([l, v]) => {
+    if (v) html += `<div class="live-item"><div class="label">${l}</div><div class="value">${v}</div></div>`;
+  });
+  if (fh.sample_headlines && fh.sample_headlines.length) {
+    html += '<div style="margin-top:8px;font-size:12px;color:var(--muted)">Recent headlines:</div>';
+    fh.sample_headlines.forEach(h => {
+      html += `<div class="live-item" style="font-size:12px">${h}</div>`;
+    });
+  }
+  html += `<div style="margin-top:8px;font-size:11px;color:var(--muted)">Mapping: ${data.mapping_reason || ''}</div>`;
+  return html + '</div>';
+}
+
+function renderLiveData(live) {
+  let html = '<div class="live-section"><h3>Live Geopolitical Data (fetched just now)</h3>';
+
+  if (live.weather_forecast) {
+    const wf = live.weather_forecast;
+    html += '<div class="live-item"><div class="label">7-Day Weather Forecast</div><div class="value">';
+    if (wf.weather_codes) html += 'Codes: [' + wf.weather_codes.join(', ') + ']';
+    if (wf.precipitation_mm) html += '<br>Precipitation (mm): [' + wf.precipitation_mm.join(', ') + ']';
+    if (wf.max_wind_kmh) html += '<br>Max wind (km/h): [' + wf.max_wind_kmh.join(', ') + ']';
+    html += '</div></div>';
+  }
+
+  if (live.recent_earthquakes && live.recent_earthquakes.length) {
+    html += '<div class="live-item"><div class="label">Recent Earthquakes (30 days)</div><div class="value">';
+    live.recent_earthquakes.forEach(q => {
+      html += `<div style="margin:2px 0">M${q.magnitude} — ${q.title}</div>`;
+    });
+    html += '</div></div>';
+  } else {
+    html += '<div class="live-item"><div class="label">Recent Earthquakes</div><div class="value">None in last 30 days</div></div>';
+  }
+
+  if (live.active_disasters && live.active_disasters.length) {
+    html += '<div class="live-item"><div class="label">Active Disaster Alerts (GDACS)</div><div class="value">';
+    live.active_disasters.forEach(d => {
+      html += `<div style="margin:2px 0">${d.title}</div>`;
+    });
+    html += '</div></div>';
+  } else {
+    html += '<div class="live-item"><div class="label">Active Disasters</div><div class="value">None currently</div></div>';
+  }
+
+  if (live.supply_chain_news && live.supply_chain_news.length) {
+    html += '<div class="live-item"><div class="label">Supply Chain News</div><div class="value">';
+    live.supply_chain_news.forEach(n => {
+      html += `<div style="margin:2px 0">${n.title} <span style="color:var(--muted);font-size:11px">(${n.source})</span></div>`;
+    });
+    html += '</div></div>';
+  }
+
+  return html + '</div>';
+}
+
+function renderPerfDetails(data) {
+  const items = [
+    ['PO Count', data.po_count],
+    ['Avg Delivery Delay', data.avg_delivery_delay_days + ' days'],
+    ['Avg Quality Score', data.avg_quality_score],
+    ['Avg Fill Rate', data.avg_fill_rate_pct + '%'],
+    ['Avg Rejection Rate', data.avg_rejection_rate_pct + '%'],
+  ];
+  let html = '<div class="live-section"><h3>Performance Details (from PO data)</h3>';
+  items.forEach(([l, v]) => {
+    html += `<div class="live-item"><div class="label">${l}</div><div class="value">${v}</div></div>`;
+  });
+  return html + '</div>';
+}
+
+function renderDepDetails(data) {
+  const items = [
+    ['Spend Share', data.spend_share_pct + '%'],
+    ['Materials Supplied', (data.materials_supplied || []).join(', ')],
+    ['Avg Lead Time', data.avg_lead_time_days + ' days'],
+  ];
+  let html = '<div class="live-section"><h3>Dependency Details (from PO data)</h3>';
+  items.forEach(([l, v]) => {
+    html += `<div class="live-item"><div class="label">${l}</div><div class="value">${v}</div></div>`;
+  });
+  return html + '</div>';
+}
+</script>
+</body>
+</html>

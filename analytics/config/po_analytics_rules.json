@@ -1,0 +1,238 @@
+{
+  "schema_version": "1.0",
+  "description": "PO-derived KPIs, scores, and rules. Paths are relative to Srm_Updated. Key final_data_dir is the folder of input CSVs (here: Processed_data).",
+  "paths": {
+    "final_data_dir": "Processed_data",
+    "output_dir": "analytics_output"
+  },
+  "source_files": {
+    "po_data": "po_data.csv",
+    "supplier_master": "supplier_master.csv",
+    "material_master": "material_master.csv",
+    "supplier_material": "supplier_material.csv"
+  },
+  "joins": {
+    "enriched_po": {
+      "base": "po_data",
+      "merge_supplier_master": {
+        "on": ["supplier_id"],
+        "right_prefix": "sm_",
+        "drop_right_if_redundant": ["supplier_name"]
+      },
+      "merge_material_master": {
+        "left_key": "material_code",
+        "right_key": "material_code",
+        "right_prefix": "mm_"
+      },
+      "merge_supplier_material": {
+        "left_on": ["supplier_id", "material_code"],
+        "right_on": ["supplier_id", "material_code"],
+        "right_prefix": "br_"
+      },
+      "drop_after_bridge_merge": [
+        "br_supplier_name",
+        "br_country",
+        "br_vendor_mco",
+        "br_material_class",
+        "br_material_subclass"
+      ],
+      "location_unification": {
+        "enabled": true,
+        "output_column": "location_desc",
+        "policy": "bridge_then_master",
+        "note": "One column for reporting: supplier_material location when set; else supplier_master location_desc."
+      }
+    }
+  },
+  "line_metrics_documentation": {
+    "delivery_delay_days": "Calendar days from po_due_date to arrival_date (positive = late).",
+    "fill_rate_pct": "100 * shipped_quantity / po_quantity; null if po_quantity is 0.",
+    "rejection_rate_pct": "100 * rm_rejected / shipped_quantity; null if shipped_quantity is 0.",
+    "on_time_delivery": "1 if delivery_delay_days <= 0 else 0; null if dates missing.",
+    "lead_time_ship_to_arrival_days": "arrival_date - shipment_date in days.",
+    "location_desc": "Single operating-location string: lane/plant from supplier_material when present, else supplier_master location."
+  },
+  "aggregate_profiles": [
+    {
+      "id": "supplier_kpis",
+      "description": "All-time PO behaviour rolled up by supplier (includes geography from master).",
+      "group_by": [
+        "supplier_id",
+        "supplier_name",
+        "sm_country",
+        "location_desc",
+        "sm_vendor_mco"
+      ],
+      "metrics": [
+        { "id": "po_line_count", "kind": "count" },
+        { "id": "total_po_value", "kind": "sum", "field": "po_value" },
+        { "id": "total_po_quantity", "kind": "sum", "field": "po_quantity" },
+        { "id": "avg_delivery_delay_days", "kind": "mean", "field": "delivery_delay_days" },
+        { "id": "avg_quality_score", "kind": "mean", "field": "quality_score" },
+        { "id": "avg_fill_rate_pct", "kind": "mean", "field": "fill_rate_pct" },
+        { "id": "avg_rejection_rate_pct", "kind": "mean", "field": "rejection_rate_pct" },
+        { "id": "on_time_delivery_rate_pct", "kind": "mean", "field": "on_time_delivery", "scale": 100 }
+      ]
+    },
+    {
+      "id": "material_kpis",
+      "description": "PO behaviour by material code with hierarchy from material_master.",
+      "group_by": [
+        "material_code",
+        "mm_material_key",
+        "mm_material_class",
+        "mm_material_subclass"
+      ],
+      "metrics": [
+        { "id": "po_line_count", "kind": "count" },
+        { "id": "total_po_value", "kind": "sum", "field": "po_value" },
+        { "id": "avg_delivery_delay_days", "kind": "mean", "field": "delivery_delay_days" },
+        { "id": "avg_quality_score", "kind": "mean", "field": "quality_score" },
+        { "id": "avg_fill_rate_pct", "kind": "mean", "field": "fill_rate_pct" },
+        { "id": "avg_rejection_rate_pct", "kind": "mean", "field": "rejection_rate_pct" },
+        { "id": "supplier_distinct_count", "kind": "nunique", "field": "supplier_id" }
+      ]
+    },
+    {
+      "id": "supplier_material_kpis",
+      "description": "Supplier × material lane with plant/location from supplier_material bridge.",
+      "group_by": [
+        "supplier_id",
+        "supplier_name",
+        "material_code",
+        "location_desc",
+        "mm_material_class"
+      ],
+      "metrics": [
+        { "id": "po_line_count", "kind": "count" },
+        { "id": "total_po_value", "kind": "sum", "field": "po_value" },
+        { "id": "avg_delivery_delay_days", "kind": "mean", "field": "delivery_delay_days" },
+        { "id": "avg_quality_score", "kind": "mean", "field": "quality_score" },
+        { "id": "avg_fill_rate_pct", "kind": "mean", "field": "fill_rate_pct" },
+        { "id": "avg_rejection_rate_pct", "kind": "mean", "field": "rejection_rate_pct" }
+      ]
+    },
+    {
+      "id": "country_kpis",
+      "description": "Spend and delay exposure by supplier country (from supplier_master).",
+      "group_by": ["sm_country"],
+      "metrics": [
+        { "id": "po_line_count", "kind": "count" },
+        { "id": "total_po_value", "kind": "sum", "field": "po_value" },
+        { "id": "supplier_distinct_count", "kind": "nunique", "field": "supplier_id" },
+        { "id": "avg_delivery_delay_days", "kind": "mean", "field": "delivery_delay_days" }
+      ]
+    }
+  ],
+  "performance_score": {
+    "description": "Composite 0–100 risk score calibrated for new PO dataset (24999 lines, ~136 POs/supplier). Baselines centered on data means: quality~87, fill~87%, rejection~12%.",
+    "apply_to_profiles": ["supplier_kpis", "material_kpis", "supplier_material_kpis"],
+    "components": [
+      {
+        "id": "delivery_risk",
+        "weight": 0.30,
+        "expression": "min(100, max(0, max(avg_delivery_delay_days, 0) * 6 + max(-avg_delivery_delay_days, 0) * 1.0))",
+        "required_inputs": ["avg_delivery_delay_days"],
+        "note": "Late: delay*6 (5d late→30). Early: |delay|*1 (4d early→4). Data range: -4 to +8 days."
+      },
+      {
+        "id": "quality_risk",
+        "weight": 0.35,
+        "expression": "min(100, max(0, (89 - avg_quality_score) * 20))",
+        "required_inputs": ["avg_quality_score"],
+        "note": "Baseline 89 (top-quartile). Data range 86-89. Score: q=89→0, q=87→40, q=86→60."
+      },
+      {
+        "id": "fill_rate_risk",
+        "weight": 0.20,
+        "expression": "min(100, max(0, (89 - avg_fill_rate_pct) * 20))",
+        "required_inputs": ["avg_fill_rate_pct"],
+        "note": "Baseline 89%. Data range 86-90%. Score: fill=89→0, fill=87→40, fill=86→60."
+      },
+      {
+        "id": "rejection_risk",
+        "weight": 0.15,
+        "expression": "min(100, max(0, (avg_rejection_rate_pct - 10) * 18))",
+        "required_inputs": ["avg_rejection_rate_pct"],
+        "note": "Baseline 10%. Data range 11-14%. Score: rej=10→0, rej=12→36, rej=14→72."
+      }
+    ],
+    "output_column": "performance_risk_score",
+    "risk_levels": {
+      "LOW":      { "min": 0,  "max": 20 },
+      "MEDIUM":   { "min": 20, "max": 30 },
+      "HIGH":     { "min": 30, "max": 40 },
+      "CRITICAL": { "min": 40, "max": 100.001 }
+    }
+  },
+  "dependency_risk": {
+    "description": "Dependency risk from internal PO and supplier data. Calibrated for 25k PO dataset with 96 monthly lots.",
+    "weights": {
+      "spend_concentration_risk":      0.30,
+      "material_single_source_risk":   0.25,
+      "geographic_concentration_risk": 0.20,
+      "spend_volatility_risk":         0.15,
+      "lead_time_risk":                0.10
+    },
+    "spend_volatility_multiplier": 25,
+    "lead_time_multiplier": 1.5,
+    "risk_levels": {
+      "LOW":      { "min": 0,  "max": 20 },
+      "MEDIUM":   { "min": 20, "max": 32 },
+      "HIGH":     { "min": 32, "max": 42 },
+      "CRITICAL": { "min": 42, "max": 100.001 }
+    }
+  },
+  "overall_risk": {
+    "description": "Composite risk from all four pillars. Bands calibrated for ~5 CRITICAL, ~10 HIGH, remainder in MEDIUM/LOW.",
+    "weights": {
+      "performance": 0.30,
+      "financial":   0.25,
+      "geopolitical": 0.20,
+      "dependency":  0.25
+    },
+    "risk_levels": {
+      "LOW":      { "min": 0,    "max": 22 },
+      "MEDIUM":   { "min": 22,   "max": 31.25 },
+      "HIGH":     { "min": 31.25,"max": 34 },
+      "CRITICAL": { "min": 34,   "max": 100.001 }
+    }
+  },
+  "rules": [
+    {
+      "id": "supplier_late_delivery",
+      "profile": "supplier_kpis",
+      "severity": "HIGH",
+      "when": { "field": "avg_delivery_delay_days", "op": ">", "value": 3 },
+      "message": "Supplier {{supplier_id}} average delivery delay {{avg_delivery_delay_days}} days exceeds 3."
+    },
+    {
+      "id": "supplier_low_fill",
+      "profile": "supplier_kpis",
+      "severity": "MEDIUM",
+      "when": { "field": "avg_fill_rate_pct", "op": "<", "value": 87 },
+      "message": "Supplier {{supplier_id}} average fill rate {{avg_fill_rate_pct}}% is below 87%."
+    },
+    {
+      "id": "supplier_quality_concern",
+      "profile": "supplier_kpis",
+      "severity": "MEDIUM",
+      "when": { "field": "avg_quality_score", "op": "<", "value": 87 },
+      "message": "Supplier {{supplier_id}} average quality score {{avg_quality_score}} is below 87."
+    },
+    {
+      "id": "material_concentration_value",
+      "profile": "material_kpis",
+      "severity": "INFO",
+      "when": { "field": "total_po_value", "op": ">", "value": 500000 },
+      "message": "Material {{material_code}} cumulative PO value {{total_po_value}} exceeds 500000."
+    },
+    {
+      "id": "lane_high_delay",
+      "profile": "supplier_material_kpis",
+      "severity": "HIGH",
+      "when": { "field": "avg_delivery_delay_days", "op": ">", "value": 4 },
+      "message": "Lane {{supplier_id}} / {{material_code}} at {{location_desc}} has avg delay {{avg_delivery_delay_days}} days."
+    }
+  ]
+}

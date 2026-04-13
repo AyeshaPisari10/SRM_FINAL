@@ -1,0 +1,154 @@
+import type { CountryAggRow, RiskDist, SupplierRow } from '../../types/overview'
+
+export function normalizeLevel(raw: unknown): string {
+  if (raw == null || raw === '') return ''
+  const s = String(raw).trim().toUpperCase()
+  if (['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(s)) return s
+  return ''
+}
+
+export function avgScore(rows: SupplierRow[], key: keyof SupplierRow): number | null {
+  const nums: number[] = []
+  for (const r of rows) {
+    const v = r[key]
+    if (typeof v === 'number' && !Number.isNaN(v)) nums.push(v)
+  }
+  if (!nums.length) return null
+  return nums.reduce((a, b) => a + b, 0) / nums.length
+}
+
+export function levelDistribution(rows: SupplierRow[], levelKey: keyof SupplierRow): RiskDist {
+  const d: RiskDist = { LOW: 0, MEDIUM: 0, HIGH: 0, CRITICAL: 0 }
+  for (const r of rows) {
+    const lv = normalizeLevel(r[levelKey])
+    if (lv in d) d[lv as keyof RiskDist]++
+  }
+  return d
+}
+
+/**
+ * Rank suppliers in this cohort by overall_risk_score (desc): top criticalTopN → CRITICAL,
+ * next highNextN → HIGH, remainder split evenly between LOW and MEDIUM.
+ */
+export function cohortRankLevelDistribution(
+  rows: SupplierRow[],
+  criticalTopN = 5,
+  highNextN = 5,
+): RiskDist {
+  const empty: RiskDist = { LOW: 0, MEDIUM: 0, HIGH: 0, CRITICAL: 0 }
+  const scored = rows
+    .map((r) => {
+      const s = r.overall_risk_score
+      return typeof s === 'number' && !Number.isNaN(s) ? { score: s } : null
+    })
+    .filter((x): x is { score: number } => x != null)
+    .sort((a, b) => b.score - a.score)
+  const n = scored.length
+  if (n === 0) return empty
+  const cn = Math.min(Math.max(0, criticalTopN), n)
+  const hn = Math.min(Math.max(0, highNextN), Math.max(0, n - cn))
+  const rest = n - cn - hn
+  const lowCount = Math.floor(rest / 2)
+  const medCount = rest - lowCount
+  return { CRITICAL: cn, HIGH: hn, MEDIUM: medCount, LOW: lowCount }
+}
+
+export function highCriticalPct(rows: SupplierRow[], levelKey: keyof SupplierRow): number {
+  if (!rows.length) return 0
+  let n = 0
+  for (const r of rows) {
+    const lv = normalizeLevel(r[levelKey])
+    if (lv === 'HIGH' || lv === 'CRITICAL') n++
+  }
+  return (100 * n) / rows.length
+}
+
+/** 0 = Low, 1 = Medium, 2 = High — from 0–100 score */
+export function scoreTertile(score: number | null | undefined): number {
+  if (score == null || Number.isNaN(score)) return 1
+  if (score < 33.34) return 0
+  if (score < 66.67) return 1
+  return 2
+}
+
+const TERTILE_LABELS = ['Low', 'Medium', 'High'] as const
+
+export function tertileLabel(i: number): string {
+  return TERTILE_LABELS[Math.min(2, Math.max(0, i))] ?? 'Medium'
+}
+
+export function dominantLevel(dist: RiskDist): keyof RiskDist {
+  let best: keyof RiskDist = 'LOW'
+  let n = -1
+  for (const k of ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const) {
+    if (dist[k] > n) {
+      n = dist[k]
+      best = k
+    }
+  }
+  return best
+}
+
+export function buildCountryAggregates(rows: SupplierRow[]): CountryAggRow[] {
+  const by: Record<string, SupplierRow[]> = {}
+  for (const r of rows) {
+    const c = (r.country || 'Unknown').trim() || 'Unknown'
+    if (!by[c]) by[c] = []
+    by[c].push(r)
+  }
+  return Object.entries(by).map(([country, list]) => {
+    const avg = (key: keyof SupplierRow) => avgScore(list, key)
+    const dom = (levelKey: keyof SupplierRow) => dominantLevel(levelDistribution(list, levelKey))
+    return {
+      country,
+      suppliers: list.length,
+      avgPerf: avg('performance_risk_score'),
+      avgDep: avg('dependency_risk_score'),
+      avgOverall: avg('overall_risk_score'),
+      avgFinancial: avg('financial_risk_score'),
+      avgGeo: avg('geopolitical_risk_score'),
+      levelPerf: dom('performance_risk_level'),
+      levelDep: dom('dependency_risk_level'),
+      levelOverall: dom('overall_risk_level'),
+      levelFinancial: dom('financial_risk_level'),
+      levelGeo: dom('geopolitical_risk_level'),
+    }
+  })
+}
+
+export function topCountriesByAvgOverall(rows: SupplierRow[], take = 3): { country: string; avg: number }[] {
+  const m: Record<string, { sum: number; n: number }> = {}
+  for (const r of rows) {
+    const c = r.country || 'Unknown'
+    const o = r.overall_risk_score
+    if (typeof o !== 'number' || Number.isNaN(o)) continue
+    if (!m[c]) m[c] = { sum: 0, n: 0 }
+    m[c].sum += o
+    m[c].n++
+  }
+  return Object.entries(m)
+    .map(([country, v]) => ({ country, avg: v.n ? v.sum / v.n : 0 }))
+    .sort((a, b) => b.avg - a.avg)
+    .slice(0, take)
+}
+
+/** Highest mean geopolitical risk score by country (for geo pillar). */
+export function topCountriesByAvgGeo(rows: SupplierRow[], take = 3): { country: string; avg: number }[] {
+  const m: Record<string, { sum: number; n: number }> = {}
+  for (const r of rows) {
+    const c = r.country || 'Unknown'
+    const o = r.geopolitical_risk_score
+    if (typeof o !== 'number' || Number.isNaN(o)) continue
+    if (!m[c]) m[c] = { sum: 0, n: 0 }
+    m[c].sum += o
+    m[c].n++
+  }
+  return Object.entries(m)
+    .map(([country, v]) => ({ country, avg: v.n ? v.sum / v.n : 0 }))
+    .sort((a, b) => b.avg - a.avg)
+    .slice(0, take)
+}
+
+export function distinctCountryCount(rows: SupplierRow[]): number {
+  return new Set(rows.map((r) => (r.country || '').trim() || 'Unknown')).size
+}

@@ -1,0 +1,6 @@
+.env
+srm_data/*.sqlite
+srm_data/*.sqlite-journal
+__pycache__/
+*.pyc
+.venv/

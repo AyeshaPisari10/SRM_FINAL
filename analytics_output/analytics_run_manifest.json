@@ -1,0 +1,83 @@
+{
+  "generated_at_utc": "2026-04-12T23:14:42.997304+00:00",
+  "schema_version": "1.0",
+  "data_sources": {
+    "static": [
+      "po_data.csv",
+      "supplier_master.csv",
+      "material_master.csv",
+      "supplier_material.csv"
+    ],
+    "live": {
+      "financial": "yfinance (fundamentals) + Finnhub (news sentiment)",
+      "geopolitical": "Open-Meteo (weather) + USGS (earthquakes) + GDACS (disasters) + Google News RSS"
+    }
+  },
+  "config_path": "/Users/ayeshapisari/Desktop/Supply_Risk_Management/Srm_Updated/analytics/config/po_analytics_rules.json",
+  "srm_root": "/Users/ayeshapisari/Desktop/Supply_Risk_Management/Srm_Updated",
+  "risk_dimensions": [
+    "performance",
+    "financial",
+    "geopolitical",
+    "dependency",
+    "overall"
+  ],
+  "supplier_count": 173,
+  "rows": {
+    "enriched_po_lines": 20898,
+    "supplier_kpis": 173,
+    "material_kpis": 21,
+    "supplier_material_kpis": 219,
+    "country_kpis": 12,
+    "financial_risk": 173,
+    "geopolitical_risk": 173,
+    "dependency_risk": 173,
+    "overall_risk": 173
+  },
+  "risk_distribution": {
+    "performance": {
+      "MEDIUM": 94,
+      "LOW": 48,
+      "HIGH": 30,
+      "CRITICAL": 1
+    },
+    "financial": {
+      "MEDIUM": 103,
+      "LOW": 51,
+      "HIGH": 17,
+      "CRITICAL": 2
+    },
+    "geopolitical": {
+      "MEDIUM": 111,
+      "LOW": 62
+    },
+    "dependency": {
+      "MEDIUM": 85,
+      "LOW": 43,
+      "HIGH": 34,
+      "CRITICAL": 11
+    },
+    "overall": {
+      "MEDIUM": 119,
+      "LOW": 39,
+      "HIGH": 10,
+      "CRITICAL": 5
+    }
+  },
+  "outputs": {
+    "directory": "/Users/ayeshapisari/Desktop/Supply_Risk_Management/Srm_Updated/analytics_output",
+    "files": [
+      "country_kpis.csv",
+      "data_quality_report.json",
+      "dependency_risk.csv",
+      "enriched_po_lines.csv",
+      "financial_risk.csv",
+      "geopolitical_risk.csv",
+      "material_kpis.csv",
+      "rules_firing.json",
+      "supplier_kpis.csv",
+      "supplier_material_kpis.csv",
+      "supplier_risk_scores.csv"
+    ]
+  }
+}

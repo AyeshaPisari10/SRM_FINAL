@@ -1,0 +1,24 @@
+{
+  "total_suppliers": 173,
+  "clean_suppliers": 173,
+  "clean_pct": 100.0,
+  "remaining_issues": {
+    "unknown_country": 0,
+    "unknown_location": 0,
+    "unknown_mco": 0
+  },
+  "country_distribution": {
+    "VIETNAM": 44,
+    "CHINA": 43,
+    "INDONESIA": 36,
+    "TAIWAN": 25,
+    "KOREA": 13,
+    "THAILAND": 3,
+    "JAPAN": 3,
+    "INDIA": 2,
+    "BRAZIL": 1,
+    "SWEDEN": 1,
+    "USA": 1,
+    "UK": 1
+  }
+}

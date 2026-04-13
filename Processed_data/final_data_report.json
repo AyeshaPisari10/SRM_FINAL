@@ -1,0 +1,18 @@
+{
+  "generated_at_utc": "2026-04-12T23:12:50.759088+00:00",
+  "source_dir": "/Users/ayeshapisari/Desktop/Supply_Risk_Management/Srm_Updated/Raw_data",
+  "output_dir": "/Users/ayeshapisari/Desktop/Supply_Risk_Management/Srm_Updated/Processed_data",
+  "rows": {
+    "supplier_master": 184,
+    "material_master": 23,
+    "supplier_material": 239,
+    "po_data": 24999
+  },
+  "added_missing_suppliers_from_po": [],
+  "coverage_pct": {
+    "po_supplier_in_master_pct": 100.0,
+    "po_material_in_material_master_pct": 100.0,
+    "supplier_material_supplier_in_master_pct": 100.0,
+    "supplier_material_material_in_material_master_pct": 100.0
+  }
+}

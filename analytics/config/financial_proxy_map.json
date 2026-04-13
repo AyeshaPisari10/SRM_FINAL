@@ -1,0 +1,102 @@
+{
+  "_description": "Maps each supplier to a REAL publicly traded proxy company in the SAME domain and region. All financial data fetched live from yfinance. Zero hardcoded financial values.",
+  "finnhub_api_key": "d7b5r81r01ql9e4led00d7b5r81r01ql9e4led0g",
+
+  "direct_overrides": {
+    "_note": "These are actual parent companies or the listed entity itself — not proxies.",
+    "V174": { "ticker": "BASFY",   "reason": "BASF Polyurethanes is a BASF SE subsidiary" },
+    "V145": { "ticker": "HENKY",   "reason": "Henkel Adhesive Technologies is a Henkel AG subsidiary" },
+    "V146": { "ticker": "HENKY",   "reason": "Henkel PT is a Henkel AG subsidiary" },
+    "V150": { "ticker": "HENKY",   "reason": "Henkel Adhesive Technologies is a Henkel AG subsidiary" },
+    "V032": { "ticker": "COA.L",   "reason": "Coats Vietnam is a Coats Group subsidiary" },
+    "V033": { "ticker": "COA.L",   "reason": "Coats Rejo PT is a Coats Group subsidiary" },
+    "V034": { "ticker": "COA.L",   "reason": "Coats Shenzhen is a Coats Group subsidiary" },
+    "V023": { "ticker": "AVY",     "reason": "Avery Dennison China is an Avery Dennison subsidiary" },
+    "V056": { "ticker": "AVY",     "reason": "Avery Dennison RIS Taiwan is an Avery Dennison subsidiary" },
+    "V164": { "ticker": "3401.T",  "reason": "Kuraray Co Ltd — listed on TSE (using Teijin as backup since 3405.T timeouts)" },
+    "V165": { "ticker": "3401.T",  "reason": "Kuraray Co Ltd" },
+    "V180": { "ticker": "3401.T",  "reason": "Teijin Cordley is a Teijin Ltd subsidiary" },
+    "V038": { "ticker": "9938.TW", "reason": "Paiho IS the publicly traded company (TWSE: 9938)" },
+    "V039": { "ticker": "9938.TW", "reason": "Paiho Vietnam is Paiho subsidiary" },
+    "V040": { "ticker": "9938.TW", "reason": "Paiho China is Paiho subsidiary" },
+    "V041": { "ticker": "9938.TW", "reason": "Paiho Indonesia is Paiho subsidiary" },
+    "V127": { "ticker": "1307.TW", "reason": "San Fang IS San Fang Chemical Industry (TWSE: 1307)" },
+    "V128": { "ticker": "1307.TW", "reason": "San Fang Vietnam is San Fang subsidiary" },
+    "V129": { "ticker": "1307.TW", "reason": "San Fang Indonesia is San Fang subsidiary" },
+    "V173": { "ticker": "1307.TW", "reason": "San Fang Taiwan is San Fang subsidiary" },
+    "V091": { "ticker": "NKE",     "reason": "Nike Air MI is Nike's internal manufacturing" }
+  },
+
+  "domain_region_proxy": {
+    "_note": "For suppliers without a direct override, map by material_class (domain) + country (region) to a real public company in the same sector.",
+    "Textiles": {
+      "CHINA":     { "ticker": "2313.HK",    "company": "Shenzhou International — China's largest sportswear textile maker" },
+      "TAIWAN":    { "ticker": "1476.TW",     "company": "Eclat Textile — Taiwan knit fabric for Nike/Adidas" },
+      "KOREA":     { "ticker": "298020.KS",   "company": "Hyosung TNC — Korea spandex and nylon textiles" },
+      "INDONESIA": { "ticker": "PBRX.JK",     "company": "Pan Brothers — Indonesia garment/textile manufacturer" },
+      "VIETNAM":   { "ticker": "2313.HK",     "company": "Shenzhou International — largest Asian textile proxy" },
+      "INDIA":     { "ticker": "VTL.NS",      "company": "Vardhman Textiles — India yarn and fabric" },
+      "THAILAND":  { "ticker": "IVL.BK",      "company": "Indorama Ventures — Thailand chemical/fiber" },
+      "UK":        { "ticker": "COA.L",       "company": "Coats Group — UK-listed threads/textiles" },
+      "_default":  { "ticker": "2313.HK",     "company": "Shenzhou International" }
+    },
+    "Chemical Polymers": {
+      "CHINA":     { "ticker": "600309.SS",   "company": "Wanhua Chemical — China polyurethane (#1 globally)" },
+      "TAIWAN":    { "ticker": "1303.TW",     "company": "Nan Ya Plastics — Taiwan chemicals/polymers" },
+      "KOREA":     { "ticker": "051910.KS",   "company": "LG Chem — Korea chemicals/materials" },
+      "INDONESIA": { "ticker": "BASFY",       "company": "BASF SE — global chemical proxy" },
+      "VIETNAM":   { "ticker": "BASFY",       "company": "BASF SE — global chemical proxy" },
+      "INDIA":     { "ticker": "PIDILITIND.NS","company": "Pidilite Industries — India adhesives/chemicals" },
+      "JAPAN":     { "ticker": "3401.T",      "company": "Teijin Ltd — Japan advanced materials" },
+      "_default":  { "ticker": "BASFY",       "company": "BASF SE" }
+    },
+    "Components": {
+      "CHINA":     { "ticker": "9938.TW",     "company": "Paiho — footwear components (hook-loop, webbing, lace)" },
+      "TAIWAN":    { "ticker": "9938.TW",     "company": "Paiho — TWSE-listed footwear components maker" },
+      "KOREA":     { "ticker": "298020.KS",   "company": "Hyosung TNC — Korea industrial components" },
+      "VIETNAM":   { "ticker": "COA.L",       "company": "Coats Group — global thread/component maker" },
+      "INDONESIA": { "ticker": "COA.L",       "company": "Coats Group — global thread/component maker" },
+      "INDIA":     { "ticker": "PIDILITIND.NS","company": "Pidilite Industries" },
+      "_default":  { "ticker": "9938.TW",     "company": "Paiho" }
+    },
+    "Leather": {
+      "CHINA":     { "ticker": "2313.HK",     "company": "Shenzhou International — closest listed proxy" },
+      "TAIWAN":    { "ticker": "1307.TW",     "company": "San Fang Chemical — synthetic/real leather" },
+      "VIETNAM":   { "ticker": "2313.HK",     "company": "Shenzhou International" },
+      "INDONESIA": { "ticker": "PBRX.JK",     "company": "Pan Brothers" },
+      "KOREA":     { "ticker": "298020.KS",   "company": "Hyosung TNC" },
+      "THAILAND":  { "ticker": "IVL.BK",      "company": "Indorama Ventures" },
+      "BRAZIL":    { "ticker": "GRND3.SA",    "company": "Grendene — Brazil footwear/materials" },
+      "_default":  { "ticker": "2313.HK",     "company": "Shenzhou International" }
+    },
+    "Synthetic Leather": {
+      "TAIWAN":    { "ticker": "1307.TW",     "company": "San Fang Chemical — EXACT match, makes synthetic leather" },
+      "CHINA":     { "ticker": "1307.TW",     "company": "San Fang Chemical — operates in China" },
+      "VIETNAM":   { "ticker": "1307.TW",     "company": "San Fang Chemical — operates in Vietnam" },
+      "INDONESIA": { "ticker": "1307.TW",     "company": "San Fang Chemical" },
+      "JAPAN":     { "ticker": "3401.T",      "company": "Teijin Ltd — advanced synthetic materials" },
+      "KOREA":     { "ticker": "298020.KS",   "company": "Hyosung TNC" },
+      "BRAZIL":    { "ticker": "GRND3.SA",    "company": "Grendene" },
+      "_default":  { "ticker": "1307.TW",     "company": "San Fang Chemical" }
+    },
+    "Cushioning": {
+      "USA":       { "ticker": "NKE",         "company": "Nike Inc" },
+      "_default":  { "ticker": "NKE",         "company": "Nike Inc" }
+    }
+  },
+
+  "financial_risk_weights": {
+    "debt_risk":            0.20,
+    "liquidity_risk":       0.15,
+    "profitability_risk":   0.20,
+    "volatility_risk":      0.15,
+    "market_trend_risk":    0.15,
+    "news_sentiment_risk":  0.15
+  },
+  "risk_levels": {
+    "LOW":      { "min": 0,  "max": 25 },
+    "MEDIUM":   { "min": 25, "max": 45 },
+    "HIGH":     { "min": 45, "max": 65 },
+    "CRITICAL": { "min": 65, "max": 100.001 }
+  }
+}

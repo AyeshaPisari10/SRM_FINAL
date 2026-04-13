@@ -1,0 +1,810 @@
+{
+  "generated_at_utc": "2026-04-12T23:13:13.892076+00:00",
+  "cell_change_counts_by_table": {
+    "supplier_master": 32,
+    "supplier_material": 48
+  },
+  "total_entries": 80,
+  "entries": [
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V012"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V012"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V024"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V024"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V031"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V031"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V037"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V075"
+      },
+      "column": "supplier_name",
+      "raw": "",
+      "final": "Vendor V075",
+      "reason": "supplier_name_backfilled_from_po_or_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V075"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V075"
+      },
+      "column": "location_desc",
+      "raw": "",
+      "final": "UNKNOWN",
+      "reason": "location_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V075"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V080"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V080"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V090"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V090"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V091"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V104"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V104"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V130"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V134"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V134"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V149"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V149"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V156"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V157"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V158"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V158"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V164"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V165"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V177"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "country_unknown_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V177"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_master",
+      "key": {
+        "supplier_id": "V180"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "vendor_mco_unk_default"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0003|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0003|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0005|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0005|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0010|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0010|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0015|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0015|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0020|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0020|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0021|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V012|M0021|FACTORY IN-HOUSE MANUFACTURING"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V024|M0004|Paxar do Brasil Ltda"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V024|M0004|Paxar do Brasil Ltda"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V031|M0005|SUNJIN MOC BAI CO. LTD"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V031|M0005|SUNJIN MOC BAI CO. LTD"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V037|M0007|OIA MATERIAL CONSOLIDATION (SUEDE)"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V080|M0006|OIA MATERIAL CONSOLIDATION"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V080|M0006|OIA MATERIAL CONSOLIDATION"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V080|M0007|OIA MATERIAL CONSOLIDATION"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V080|M0007|OIA MATERIAL CONSOLIDATION"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V090|M0006|Milspeed Vietnam"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V090|M0006|Milspeed Vietnam"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V090|M0013|Milspeed Vietnam"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V090|M0013|Milspeed Vietnam"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V091|M0014|NIKE AIR MI - BEAVERTON (USA)"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V104|M0014|FENG TAY"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V104|M0014|FENG TAY"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V130|M0012|ENDUTEX BRASIL LTDA (BRAZIL)"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V134|M0018|ASSEMS VN CO. LTD."
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V134|M0018|ASSEMS VN CO. LTD."
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V149|M0020|GRAND CHEMICAL VIETNAM"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V149|M0020|GRAND CHEMICAL VIETNAM"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V156|M0007|XIANG JIANG GROUP (CN) Co. Ltd."
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V157|M0007|Xiang Jiang Group (VN) Co. Ltd."
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V158|M0001|NMM"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V158|M0001|NMM"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V158|M0007|NMM"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V158|M0007|NMM"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V158|M0012|NMM"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V158|M0012|NMM"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V158|M0022|NMM"
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V158|M0022|NMM"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V164|M0012|KURARAY CO LTD (CLARINO) (TR1) (TR1) (CHINA)"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V165|M0012|KURARAY CO LTD (CLARINO) (TR1) (VIETNAM)"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V177|M0012|Anhui Anli Material Technology Co. Ltd."
+      },
+      "column": "country",
+      "raw": "0",
+      "final": "UNKNOWN",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V177|M0012|Anhui Anli Material Technology Co. Ltd."
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    },
+    {
+      "table": "supplier_material",
+      "key": {
+        "composite": "V180|M0012|TEIJIN CORDLEY LTD (TAIWAN OKAHATA CO LTD) (JAPAN)"
+      },
+      "column": "vendor_mco",
+      "raw": "0",
+      "final": "UNK",
+      "reason": "aligned_with_supplier_master_placeholder_cleanup"
+    }
+  ]
+}

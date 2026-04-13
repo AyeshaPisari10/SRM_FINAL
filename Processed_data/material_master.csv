@@ -1,0 +1,24 @@
+material_key,material_code,material_class,material_subclass
+TextilesKnit,M0001,Textiles,Knit
+TextilesWoven,M0002,Textiles,Woven
+Chemical PolymersFoam,M0003,Chemical Polymers,Foam
+ComponentsLabel,M0004,Components,Label
+ComponentsThread,M0005,Components,Thread
+TextilesNon-Woven,M0006,Textiles,Non-Woven
+LeatherSplit,M0007,Leather,Split
+ComponentsHook and Loop,M0008,Components,Hook and Loop
+ComponentsWebbing,M0009,Components,Webbing
+ComponentsDecorative Logo,M0010,Components,Decorative Logo
+ComponentsTape,M0011,Components,Tape
+Synthetic LeatherNon-Woven,M0012,Synthetic Leather,Non-Woven
+ComponentsCounter,M0013,Components,Counter
+CushioningAirbag,M0014,Cushioning,Airbag
+Chemical PolymersRubber,M0015,Chemical Polymers,Rubber
+LeatherGrain,M0016,Leather,Grain
+ComponentsAglet,M0017,Components,Aglet
+Chemical PolymersHotmelt,M0018,Chemical Polymers,Hotmelt
+Synthetic LeatherKnit,M0019,Synthetic Leather,Knit
+Chemical PolymersWet Cement,M0020,Chemical Polymers,Wet Cement
+Chemical PolymersPaint,M0021,Chemical Polymers,Paint
+ComponentsLace,M0022,Components,Lace
+ComponentsSock Liner,M0023,Components,Sock Liner

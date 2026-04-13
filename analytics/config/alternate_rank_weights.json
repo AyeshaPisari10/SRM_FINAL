@@ -1,0 +1,17 @@
+{
+  "description": "Higher rank_score = better alternate candidate. Weights should be non-negative; they are renormalized if some terms are missing.",
+  "weights": {
+    "lower_overall_risk": 0.38,
+    "shared_material_coverage": 0.28,
+    "country_diversification": 0.14,
+    "lower_dependency_risk": 0.12,
+    "lower_operational_risk": 0.08
+  },
+  "notes": {
+    "lower_overall_risk": "Uses batch/overview overall_risk_score when present; neutral 50 if missing.",
+    "shared_material_coverage": "Normalized by max shared count in the candidate set.",
+    "country_diversification": "1.0 if country differs from focal, else 0.25.",
+    "lower_dependency_risk": "Inverted dependency score from overview (0-100).",
+    "lower_operational_risk": "Inverted performance_risk_score from overview."
+  }
+}

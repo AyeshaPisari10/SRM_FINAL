@@ -1,0 +1,1217 @@
+{
+  "generated_at_utc": "2026-04-12T23:14:42.995411+00:00",
+  "count": 88,
+  "events": [
+    {
+      "rule_id": "supplier_late_delivery",
+      "severity": "HIGH",
+      "profile": "supplier_kpis",
+      "row_index": 29,
+      "message": "Supplier V033 average delivery delay 3.2395833333333335 days exceeds 3.",
+      "group_key": {
+        "supplier_id": "V033",
+        "supplier_name": "COATS REJO PT",
+        "sm_country": "INDONESIA",
+        "location_desc": "COATS REJO PT (COATS TRADING) (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_late_delivery",
+      "severity": "HIGH",
+      "profile": "supplier_kpis",
+      "row_index": 43,
+      "message": "Supplier V047 average delivery delay 3.3958333333333335 days exceeds 3.",
+      "group_key": {
+        "supplier_id": "V047",
+        "supplier_name": "SERIM FOAM VINA CO. LTD",
+        "sm_country": "VIETNAM",
+        "location_desc": "SERIM FOAM VINA CO. LTD (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_late_delivery",
+      "severity": "HIGH",
+      "profile": "supplier_kpis",
+      "row_index": 44,
+      "message": "Supplier V048 average delivery delay 3.1354166666666665 days exceeds 3.",
+      "group_key": {
+        "supplier_id": "V048",
+        "supplier_name": "HWA QING FOAM CO LTD",
+        "sm_country": "CHINA",
+        "location_desc": "HWA QING FOAM CO LTD (JIANGXI) (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_late_delivery",
+      "severity": "HIGH",
+      "profile": "supplier_kpis",
+      "row_index": 93,
+      "message": "Supplier V100 average delivery delay 3.5157894736842104 days exceeds 3.",
+      "group_key": {
+        "supplier_id": "V100",
+        "supplier_name": "FREUDENBERG",
+        "sm_country": "TAIWAN",
+        "location_desc": "FREUDENBERG (TAIWAN)",
+        "sm_vendor_mco": "TW"
+      }
+    },
+    {
+      "rule_id": "supplier_late_delivery",
+      "severity": "HIGH",
+      "profile": "supplier_kpis",
+      "row_index": 117,
+      "message": "Supplier V125 average delivery delay 3.968421052631579 days exceeds 3.",
+      "group_key": {
+        "supplier_id": "V125",
+        "supplier_name": "DONGSUNG JICHANG NEW MATERIAL CO LTD",
+        "sm_country": "CHINA",
+        "location_desc": "DONGSUNG JICHANG NEW MATERIAL CO LTD (GUANGZHOU) (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 0,
+      "message": "Supplier V001 average fill rate 86.32925000920079% is below 87%.",
+      "group_key": {
+        "supplier_id": "V001",
+        "supplier_name": "SU-INDO: SEUNGSIN JAYA INDONESIA PT",
+        "sm_country": "INDONESIA",
+        "location_desc": "SU-INDO: SEUNGSIN JAYA INDONESIA PT (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 6,
+      "message": "Supplier V007 average fill rate 86.73471106637692% is below 87%.",
+      "group_key": {
+        "supplier_id": "V007",
+        "supplier_name": "GOLD LONG JOHN",
+        "sm_country": "CHINA",
+        "location_desc": "GOLD LONG JOHN (TR1) (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 10,
+      "message": "Supplier V011 average fill rate 86.86742891901451% is below 87%.",
+      "group_key": {
+        "supplier_id": "V011",
+        "supplier_name": "TIONG LIONG",
+        "sm_country": "VIETNAM",
+        "location_desc": "TIONG LIONG (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 12,
+      "message": "Supplier V014 average fill rate 86.89092540668072% is below 87%.",
+      "group_key": {
+        "supplier_id": "V014",
+        "supplier_name": "DONGGUAN FULLGIN FOAM PLASTIC CO LTD",
+        "sm_country": "CHINA",
+        "location_desc": "DONGGUAN FULLGIN FOAM PLASTIC CO LTD (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 25,
+      "message": "Supplier V028 average fill rate 86.88964006031199% is below 87%.",
+      "group_key": {
+        "supplier_id": "V028",
+        "supplier_name": "CHIN HSIN TEXTILE FACTORY CO LTD",
+        "sm_country": "VIETNAM",
+        "location_desc": "CHIN HSIN TEXTILE FACTORY CO LTD (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 31,
+      "message": "Supplier V035 average fill rate 86.80650345330228% is below 87%.",
+      "group_key": {
+        "supplier_id": "V035",
+        "supplier_name": "HSINNJY INDUSTRIAL CO LTD",
+        "sm_country": "TAIWAN",
+        "location_desc": "HSINNJY INDUSTRIAL CO LTD (TAIWAN)",
+        "sm_vendor_mco": "TW"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 38,
+      "message": "Supplier V042 average fill rate 86.25005245087459% is below 87%.",
+      "group_key": {
+        "supplier_id": "V042",
+        "supplier_name": "CRECIMIENTO ZHONGSHAN FOOTWEAR MATERIAL CO LTD",
+        "sm_country": "CHINA",
+        "location_desc": "CRECIMIENTO ZHONGSHAN FOOTWEAR MATERIAL CO LTD (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 43,
+      "message": "Supplier V047 average fill rate 86.60444745896659% is below 87%.",
+      "group_key": {
+        "supplier_id": "V047",
+        "supplier_name": "SERIM FOAM VINA CO. LTD",
+        "sm_country": "VIETNAM",
+        "location_desc": "SERIM FOAM VINA CO. LTD (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 45,
+      "message": "Supplier V049 average fill rate 86.97913333639802% is below 87%.",
+      "group_key": {
+        "supplier_id": "V049",
+        "supplier_name": "NATIONAL LABEL PT",
+        "sm_country": "INDONESIA",
+        "location_desc": "NATIONAL LABEL PT (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 51,
+      "message": "Supplier V055 average fill rate 86.34827852514461% is below 87%.",
+      "group_key": {
+        "supplier_id": "V055",
+        "supplier_name": "YUNG CHANG LABEL",
+        "sm_country": "CHINA",
+        "location_desc": "YUNG CHANG LABEL (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 56,
+      "message": "Supplier V060 average fill rate 86.79717873635686% is below 87%.",
+      "group_key": {
+        "supplier_id": "V060",
+        "supplier_name": "SML DONGGUAN DONGHING LABEL & EMBROIDERY CO LTD",
+        "sm_country": "CHINA",
+        "location_desc": "SML DONGGUAN DONGHING LABEL & EMBROIDERY CO LTD (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 57,
+      "message": "Supplier V061 average fill rate 86.89400700975578% is below 87%.",
+      "group_key": {
+        "supplier_id": "V061",
+        "supplier_name": "DINASIRA SEMBADA PT",
+        "sm_country": "INDONESIA",
+        "location_desc": "DINASIRA SEMBADA PT (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 58,
+      "message": "Supplier V062 average fill rate 86.98537068435083% is below 87%.",
+      "group_key": {
+        "supplier_id": "V062",
+        "supplier_name": "BIGINDO INTI MANDIRI PT",
+        "sm_country": "INDONESIA",
+        "location_desc": "BIGINDO INTI MANDIRI PT (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 61,
+      "message": "Supplier V065 average fill rate 86.92163031696539% is below 87%.",
+      "group_key": {
+        "supplier_id": "V065",
+        "supplier_name": "SHENG JEOU ENTERPRISE CO LTD",
+        "sm_country": "VIETNAM",
+        "location_desc": "SHENG JEOU ENTERPRISE CO LTD (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 65,
+      "message": "Supplier V069 average fill rate 86.83686707074223% is below 87%.",
+      "group_key": {
+        "supplier_id": "V069",
+        "supplier_name": "HAN YOUNG",
+        "sm_country": "KOREA",
+        "location_desc": "HAN YOUNG (KOREA)",
+        "sm_vendor_mco": "KR"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 67,
+      "message": "Supplier V071 average fill rate 86.83731906114906% is below 87%.",
+      "group_key": {
+        "supplier_id": "V071",
+        "supplier_name": "HAN YOUNG",
+        "sm_country": "CHINA",
+        "location_desc": "HAN YOUNG (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 80,
+      "message": "Supplier V086 average fill rate 85.80479645885148% is below 87%.",
+      "group_key": {
+        "supplier_id": "V086",
+        "supplier_name": "GB LIGHT CO LTD",
+        "sm_country": "KOREA",
+        "location_desc": "GB LIGHT CO LTD (KOREA)",
+        "sm_vendor_mco": "KR"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 81,
+      "message": "Supplier V087 average fill rate 86.75860043159645% is below 87%.",
+      "group_key": {
+        "supplier_id": "V087",
+        "supplier_name": "GOLD LONG JOHN",
+        "sm_country": "INDONESIA",
+        "location_desc": "GOLD LONG JOHN (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 87,
+      "message": "Supplier V094 average fill rate 86.80083340835047% is below 87%.",
+      "group_key": {
+        "supplier_id": "V094",
+        "supplier_name": "I HSING WEAVING WEBBING CO LTD",
+        "sm_country": "CHINA",
+        "location_desc": "I HSING WEAVING WEBBING CO LTD (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 104,
+      "message": "Supplier V112 average fill rate 86.8385198920261% is below 87%.",
+      "group_key": {
+        "supplier_id": "V112",
+        "supplier_name": "YUAN LING KNITTING INDUSTRIAL CO LTD",
+        "sm_country": "TAIWAN",
+        "location_desc": "YUAN LING KNITTING INDUSTRIAL CO LTD (TR1) (TAIWAN)",
+        "sm_vendor_mco": "TW"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 106,
+      "message": "Supplier V114 average fill rate 86.69616694888663% is below 87%.",
+      "group_key": {
+        "supplier_id": "V114",
+        "supplier_name": "HUA FENG",
+        "sm_country": "CHINA",
+        "location_desc": "HUA FENG (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 114,
+      "message": "Supplier V122 average fill rate 86.69747635338736% is below 87%.",
+      "group_key": {
+        "supplier_id": "V122",
+        "supplier_name": "Dong-A",
+        "sm_country": "INDONESIA",
+        "location_desc": "Dong-A (Indonesia)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 115,
+      "message": "Supplier V123 average fill rate 86.62083778263532% is below 87%.",
+      "group_key": {
+        "supplier_id": "V123",
+        "supplier_name": "PRIME ASIA",
+        "sm_country": "CHINA",
+        "location_desc": "PRIME ASIA (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 118,
+      "message": "Supplier V126 average fill rate 86.88905983771666% is below 87%.",
+      "group_key": {
+        "supplier_id": "V126",
+        "supplier_name": "DONGSUNG CHEMICAL CO LTD",
+        "sm_country": "VIETNAM",
+        "location_desc": "DONGSUNG CHEMICAL CO LTD (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 121,
+      "message": "Supplier V129 average fill rate 86.67421973777866% is below 87%.",
+      "group_key": {
+        "supplier_id": "V129",
+        "supplier_name": "SAN FANG",
+        "sm_country": "INDONESIA",
+        "location_desc": "SAN FANG (TR1) (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 122,
+      "message": "Supplier V130 average fill rate 86.64631042269735% is below 87%.",
+      "group_key": {
+        "supplier_id": "V130",
+        "supplier_name": "ENDUTEX BRASIL LTDA",
+        "sm_country": "BRAZIL",
+        "location_desc": "ENDUTEX BRASIL LTDA (BRAZIL)",
+        "sm_vendor_mco": "BR"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 124,
+      "message": "Supplier V132 average fill rate 86.59257736657813% is below 87%.",
+      "group_key": {
+        "supplier_id": "V132",
+        "supplier_name": "STANBEE COMPANY INC",
+        "sm_country": "VIETNAM",
+        "location_desc": "STANBEE COMPANY INC (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 128,
+      "message": "Supplier V137 average fill rate 86.59353159801216% is below 87%.",
+      "group_key": {
+        "supplier_id": "V137",
+        "supplier_name": "CHIN LI PLASTIC INDUSTRIAL CO LTD",
+        "sm_country": "VIETNAM",
+        "location_desc": "CHIN LI PLASTIC INDUSTRIAL CO LTD (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 139,
+      "message": "Supplier V148 average fill rate 85.89951852197345% is below 87%.",
+      "group_key": {
+        "supplier_id": "V148",
+        "supplier_name": "PT GRAND CHEMICAL INDONESIA",
+        "sm_country": "INDONESIA",
+        "location_desc": "PT GRAND CHEMICAL INDONESIA (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 148,
+      "message": "Supplier V159 average fill rate 86.81909270385408% is below 87%.",
+      "group_key": {
+        "supplier_id": "V159",
+        "supplier_name": "DEWA CITRA SEJATI PT",
+        "sm_country": "INDONESIA",
+        "location_desc": "DEWA CITRA SEJATI PT (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 155,
+      "message": "Supplier V166 average fill rate 86.97544641529969% is below 87%.",
+      "group_key": {
+        "supplier_id": "V166",
+        "supplier_name": "DAEWON",
+        "sm_country": "VIETNAM",
+        "location_desc": "DAEWON (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 158,
+      "message": "Supplier V169 average fill rate 86.68054600398604% is below 87%.",
+      "group_key": {
+        "supplier_id": "V169",
+        "supplier_name": "BAIKSAN",
+        "sm_country": "KOREA",
+        "location_desc": "BAIKSAN (KOREA)",
+        "sm_vendor_mco": "KR"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 159,
+      "message": "Supplier V170 average fill rate 86.84434723828352% is below 87%.",
+      "group_key": {
+        "supplier_id": "V170",
+        "supplier_name": "TONG HONG TANNERY CO LTD",
+        "sm_country": "CHINA",
+        "location_desc": "TONG HONG TANNERY CO LTD (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 162,
+      "message": "Supplier V173 average fill rate 86.88344785337952% is below 87%.",
+      "group_key": {
+        "supplier_id": "V173",
+        "supplier_name": "SAN FANG",
+        "sm_country": "TAIWAN",
+        "location_desc": "SAN FANG (TR1) (TAIWAN)",
+        "sm_vendor_mco": "TW"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 166,
+      "message": "Supplier V178 average fill rate 86.34347642813135% is below 87%.",
+      "group_key": {
+        "supplier_id": "V178",
+        "supplier_name": "LI CHENG ENTERPRISE CO LTD",
+        "sm_country": "TAIWAN",
+        "location_desc": "LI CHENG ENTERPRISE CO LTD (TAIWAN)",
+        "sm_vendor_mco": "TW"
+      }
+    },
+    {
+      "rule_id": "supplier_low_fill",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 170,
+      "message": "Supplier V182 average fill rate 86.85093439742597% is below 87%.",
+      "group_key": {
+        "supplier_id": "V182",
+        "supplier_name": "COSMOPOLITAN TEXTILE CO LTD",
+        "sm_country": "CHINA",
+        "location_desc": "COSMOPOLITAN TEXTILE CO LTD (NON-WOVEN) (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 2,
+      "message": "Supplier V003 average quality score 86.74374999999999 is below 87.",
+      "group_key": {
+        "supplier_id": "V003",
+        "supplier_name": "DONGJIN",
+        "sm_country": "KOREA",
+        "location_desc": "DONGJIN (TR1) (KOREA)",
+        "sm_vendor_mco": "KR"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 8,
+      "message": "Supplier V009 average quality score 86.39635416666665 is below 87.",
+      "group_key": {
+        "supplier_id": "V009",
+        "supplier_name": "YOU YOUNG",
+        "sm_country": "VIETNAM",
+        "location_desc": "YOU YOUNG (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 10,
+      "message": "Supplier V011 average quality score 86.60729166666665 is below 87.",
+      "group_key": {
+        "supplier_id": "V011",
+        "supplier_name": "TIONG LIONG",
+        "sm_country": "VIETNAM",
+        "location_desc": "TIONG LIONG (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 12,
+      "message": "Supplier V014 average quality score 86.86041666666667 is below 87.",
+      "group_key": {
+        "supplier_id": "V014",
+        "supplier_name": "DONGGUAN FULLGIN FOAM PLASTIC CO LTD",
+        "sm_country": "CHINA",
+        "location_desc": "DONGGUAN FULLGIN FOAM PLASTIC CO LTD (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 22,
+      "message": "Supplier V025 average quality score 86.44270833333333 is below 87.",
+      "group_key": {
+        "supplier_id": "V025",
+        "supplier_name": "SERIM FOAMWORKS",
+        "sm_country": "KOREA",
+        "location_desc": "SERIM FOAMWORKS (KOREA)",
+        "sm_vendor_mco": "KR"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 28,
+      "message": "Supplier V032 average quality score 86.590625 is below 87.",
+      "group_key": {
+        "supplier_id": "V032",
+        "supplier_name": "COATS",
+        "sm_country": "VIETNAM",
+        "location_desc": "COATS (PHONG PHU) (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 29,
+      "message": "Supplier V033 average quality score 86.98645833333335 is below 87.",
+      "group_key": {
+        "supplier_id": "V033",
+        "supplier_name": "COATS REJO PT",
+        "sm_country": "INDONESIA",
+        "location_desc": "COATS REJO PT (COATS TRADING) (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 31,
+      "message": "Supplier V035 average quality score 86.13072916666665 is below 87.",
+      "group_key": {
+        "supplier_id": "V035",
+        "supplier_name": "HSINNJY INDUSTRIAL CO LTD",
+        "sm_country": "TAIWAN",
+        "location_desc": "HSINNJY INDUSTRIAL CO LTD (TAIWAN)",
+        "sm_vendor_mco": "TW"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 36,
+      "message": "Supplier V040 average quality score 86.790625 is below 87.",
+      "group_key": {
+        "supplier_id": "V040",
+        "supplier_name": "PAIHO - UPPER COMPONENTS",
+        "sm_country": "CHINA",
+        "location_desc": "PAIHO - UPPER COMPONENTS (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 40,
+      "message": "Supplier V044 average quality score 86.84166666666665 is below 87.",
+      "group_key": {
+        "supplier_id": "V044",
+        "supplier_name": "MING SHYANG EMBROIDERY THREADS",
+        "sm_country": "CHINA",
+        "location_desc": "MING SHYANG EMBROIDERY THREADS (DONGGUAN)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 47,
+      "message": "Supplier V051 average quality score 86.371875 is below 87.",
+      "group_key": {
+        "supplier_id": "V051",
+        "supplier_name": "JUNMAY LABEL",
+        "sm_country": "VIETNAM",
+        "location_desc": "JUNMAY LABEL (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 81,
+      "message": "Supplier V087 average quality score 86.9021052631579 is below 87.",
+      "group_key": {
+        "supplier_id": "V087",
+        "supplier_name": "GOLD LONG JOHN",
+        "sm_country": "INDONESIA",
+        "location_desc": "GOLD LONG JOHN (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 96,
+      "message": "Supplier V103 average quality score 86.55631578947369 is below 87.",
+      "group_key": {
+        "supplier_id": "V103",
+        "supplier_name": "CHIN TSIN TEXTILE FACTORY CO",
+        "sm_country": "TAIWAN",
+        "location_desc": "CHIN TSIN TEXTILE FACTORY CO (TAIWAN)",
+        "sm_vendor_mco": "TW"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 98,
+      "message": "Supplier V106 average quality score 86.85526315789474 is below 87.",
+      "group_key": {
+        "supplier_id": "V106",
+        "supplier_name": "RHENOFLEX",
+        "sm_country": "VIETNAM",
+        "location_desc": "RHENOFLEX (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 104,
+      "message": "Supplier V112 average quality score 86.94921052631578 is below 87.",
+      "group_key": {
+        "supplier_id": "V112",
+        "supplier_name": "YUAN LING KNITTING INDUSTRIAL CO LTD",
+        "sm_country": "TAIWAN",
+        "location_desc": "YUAN LING KNITTING INDUSTRIAL CO LTD (TR1) (TAIWAN)",
+        "sm_vendor_mco": "TW"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 106,
+      "message": "Supplier V114 average quality score 86.50421052631579 is below 87.",
+      "group_key": {
+        "supplier_id": "V114",
+        "supplier_name": "HUA FENG",
+        "sm_country": "CHINA",
+        "location_desc": "HUA FENG (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 109,
+      "message": "Supplier V117 average quality score 85.83421052631579 is below 87.",
+      "group_key": {
+        "supplier_id": "V117",
+        "supplier_name": "TONG HONG TANNERY CO LTD",
+        "sm_country": "VIETNAM",
+        "location_desc": "TONG HONG TANNERY CO LTD (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 135,
+      "message": "Supplier V144 average quality score 86.55342105263159 is below 87.",
+      "group_key": {
+        "supplier_id": "V144",
+        "supplier_name": "NAN PAO RESINS CHEMICAL PT",
+        "sm_country": "INDONESIA",
+        "location_desc": "NAN PAO RESINS CHEMICAL PT (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 137,
+      "message": "Supplier V146 average quality score 86.17315789473685 is below 87.",
+      "group_key": {
+        "supplier_id": "V146",
+        "supplier_name": "HENKEL PT",
+        "sm_country": "INDONESIA",
+        "location_desc": "HENKEL PT (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 140,
+      "message": "Supplier V150 average quality score 86.87473684210526 is below 87.",
+      "group_key": {
+        "supplier_id": "V150",
+        "supplier_name": "HENKEL ADHESIVE TECHNOLOGIES CO LTD",
+        "sm_country": "CHINA",
+        "location_desc": "HENKEL ADHESIVE TECHNOLOGIES CO LTD (GUANGDONG) (CHINA)",
+        "sm_vendor_mco": "CN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 142,
+      "message": "Supplier V152 average quality score 86.73368421052632 is below 87.",
+      "group_key": {
+        "supplier_id": "V152",
+        "supplier_name": "PRIME ASIA",
+        "sm_country": "VIETNAM",
+        "location_desc": "PRIME ASIA (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 145,
+      "message": "Supplier V155 average quality score 86.41000000000001 is below 87.",
+      "group_key": {
+        "supplier_id": "V155",
+        "supplier_name": "DAEHWA INDONESIA PT",
+        "sm_country": "INDONESIA",
+        "location_desc": "DAEHWA INDONESIA PT (TR1) (INDONESIA)",
+        "sm_vendor_mco": "ID"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 152,
+      "message": "Supplier V163 average quality score 86.24368421052631 is below 87.",
+      "group_key": {
+        "supplier_id": "V163",
+        "supplier_name": "TIETEX",
+        "sm_country": "THAILAND",
+        "location_desc": "TIETEX (THAILAND)",
+        "sm_vendor_mco": "TH"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 164,
+      "message": "Supplier V175 average quality score 86.80894736842106 is below 87.",
+      "group_key": {
+        "supplier_id": "V175",
+        "supplier_name": "Hua Feng",
+        "sm_country": "VIETNAM",
+        "location_desc": "Hua Feng (Vietnam)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 165,
+      "message": "Supplier V176 average quality score 86.38000000000001 is below 87.",
+      "group_key": {
+        "supplier_id": "V176",
+        "supplier_name": "CHEN TAI",
+        "sm_country": "TAIWAN",
+        "location_desc": "CHEN TAI (TAIWAN)",
+        "sm_vendor_mco": "TW"
+      }
+    },
+    {
+      "rule_id": "supplier_quality_concern",
+      "severity": "MEDIUM",
+      "profile": "supplier_kpis",
+      "row_index": 172,
+      "message": "Supplier V184 average quality score 86.93263157894737 is below 87.",
+      "group_key": {
+        "supplier_id": "V184",
+        "supplier_name": "GB LIGHT CO LTD",
+        "sm_country": "VIETNAM",
+        "location_desc": "GB LIGHT CO LTD (VIETNAM)",
+        "sm_vendor_mco": "VN"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 0,
+      "message": "Material M0001 cumulative PO value 1663519423500 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0001",
+        "mm_material_key": "TextilesKnit",
+        "mm_material_class": "Textiles",
+        "mm_material_subclass": "Knit"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 1,
+      "message": "Material M0002 cumulative PO value 780708047400 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0002",
+        "mm_material_key": "TextilesWoven",
+        "mm_material_class": "Textiles",
+        "mm_material_subclass": "Woven"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 2,
+      "message": "Material M0003 cumulative PO value 2073017399200 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0003",
+        "mm_material_key": "Chemical PolymersFoam",
+        "mm_material_class": "Chemical Polymers",
+        "mm_material_subclass": "Foam"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 3,
+      "message": "Material M0004 cumulative PO value 1063689273000 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0004",
+        "mm_material_key": "ComponentsLabel",
+        "mm_material_class": "Components",
+        "mm_material_subclass": "Label"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 4,
+      "message": "Material M0005 cumulative PO value 3726806776000 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0005",
+        "mm_material_key": "ComponentsThread",
+        "mm_material_class": "Components",
+        "mm_material_subclass": "Thread"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 5,
+      "message": "Material M0006 cumulative PO value 2128885945200 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0006",
+        "mm_material_key": "TextilesNon-Woven",
+        "mm_material_class": "Textiles",
+        "mm_material_subclass": "Non-Woven"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 6,
+      "message": "Material M0007 cumulative PO value 1366861109600 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0007",
+        "mm_material_key": "LeatherSplit",
+        "mm_material_class": "Leather",
+        "mm_material_subclass": "Split"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 7,
+      "message": "Material M0008 cumulative PO value 1562219344500 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0008",
+        "mm_material_key": "ComponentsHook and Loop",
+        "mm_material_class": "Components",
+        "mm_material_subclass": "Hook and Loop"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 8,
+      "message": "Material M0009 cumulative PO value 2307390281600 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0009",
+        "mm_material_key": "ComponentsWebbing",
+        "mm_material_class": "Components",
+        "mm_material_subclass": "Webbing"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 9,
+      "message": "Material M0010 cumulative PO value 1824788869200 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0010",
+        "mm_material_key": "ComponentsDecorative Logo",
+        "mm_material_class": "Components",
+        "mm_material_subclass": "Decorative Logo"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 10,
+      "message": "Material M0011 cumulative PO value 452647286400 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0011",
+        "mm_material_key": "ComponentsTape",
+        "mm_material_class": "Components",
+        "mm_material_subclass": "Tape"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 11,
+      "message": "Material M0012 cumulative PO value 898201908600 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0012",
+        "mm_material_key": "Synthetic LeatherNon-Woven",
+        "mm_material_class": "Synthetic Leather",
+        "mm_material_subclass": "Non-Woven"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 12,
+      "message": "Material M0013 cumulative PO value 425549641600 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0013",
+        "mm_material_key": "ComponentsCounter",
+        "mm_material_class": "Components",
+        "mm_material_subclass": "Counter"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 13,
+      "message": "Material M0014 cumulative PO value 21874608900 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0014",
+        "mm_material_key": "CushioningAirbag",
+        "mm_material_class": "Cushioning",
+        "mm_material_subclass": "Airbag"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 14,
+      "message": "Material M0016 cumulative PO value 3245648343600 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0016",
+        "mm_material_key": "LeatherGrain",
+        "mm_material_class": "Leather",
+        "mm_material_subclass": "Grain"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 15,
+      "message": "Material M0017 cumulative PO value 507568439000 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0017",
+        "mm_material_key": "ComponentsAglet",
+        "mm_material_class": "Components",
+        "mm_material_subclass": "Aglet"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 16,
+      "message": "Material M0018 cumulative PO value 410704299000 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0018",
+        "mm_material_key": "Chemical PolymersHotmelt",
+        "mm_material_class": "Chemical Polymers",
+        "mm_material_subclass": "Hotmelt"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 17,
+      "message": "Material M0019 cumulative PO value 1674025913600 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0019",
+        "mm_material_key": "Synthetic LeatherKnit",
+        "mm_material_class": "Synthetic Leather",
+        "mm_material_subclass": "Knit"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 18,
+      "message": "Material M0020 cumulative PO value 3527287704000 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0020",
+        "mm_material_key": "Chemical PolymersWet Cement",
+        "mm_material_class": "Chemical Polymers",
+        "mm_material_subclass": "Wet Cement"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 19,
+      "message": "Material M0022 cumulative PO value 333926443800 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0022",
+        "mm_material_key": "ComponentsLace",
+        "mm_material_class": "Components",
+        "mm_material_subclass": "Lace"
+      }
+    },
+    {
+      "rule_id": "material_concentration_value",
+      "severity": "INFO",
+      "profile": "material_kpis",
+      "row_index": 20,
+      "message": "Material M0023 cumulative PO value 442955240000 exceeds 500000.",
+      "group_key": {
+        "material_code": "M0023",
+        "mm_material_key": "ComponentsSock Liner",
+        "mm_material_class": "Components",
+        "mm_material_subclass": "Sock Liner"
+      }
+    }
+  ]
+}

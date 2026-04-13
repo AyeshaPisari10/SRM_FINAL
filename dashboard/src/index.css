@@ -1,0 +1,86 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --blue-900: #0a1a3a;
+  --blue-800: #0f2555;
+  --blue-700: #142e6e;
+  --blue-600: #1a3a8a;
+  --blue-500: #2563eb;
+  --blue-400: #3b82f6;
+  --blue-300: #60a5fa;
+  --accent: #2563eb;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+/* Notched phones / home indicator */
+#root {
+  min-height: 100dvh;
+  min-height: 100vh;
+}
+
+/* Horizontal scroll hint for risk carousel (webkit) */
+@supports (scrollbar-gutter: stable) {
+  .risk-pillars-scroll {
+    scrollbar-gutter: stable;
+  }
+}
+
+.leaflet-container {
+  background: #e8ecf2 !important;
+  border-radius: 12px;
+}
+
+.leaflet-control-zoom {
+  border: none !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12) !important;
+}
+
+.leaflet-control-zoom a {
+  background: #fff !important;
+  color: #1a3a8a !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+.risk-tooltip {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  font-size: 12px;
+}
+
+.risk-tooltip .tt-country {
+  font-weight: 700;
+  color: #0a1a3a;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+.risk-tooltip .tt-stat {
+  color: #64748b;
+}
+
+/* Thin custom scrollbars */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.scrollbar-thin::-webkit-scrollbar {
+  width: 5px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
