@@ -1,5 +1,5 @@
 .env
-srm_data/*.sqlite
+# Keep SQLite DB in repo for demo/history (journal files stay local only)
 srm_data/*.sqlite-journal
 __pycache__/
 *.pyc
