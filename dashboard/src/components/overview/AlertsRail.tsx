@@ -35,6 +35,19 @@ function relTime(iso: string | undefined): string {
   return `${Math.floor(sec / 86400)}d ago`
 }
 
+function shortWhen(iso: string | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
+}
+
+function numOrUndef(v: unknown): number | undefined {
+  if (typeof v === 'number' && !Number.isNaN(v)) return v
+  if (v != null && typeof v !== 'object' && !Number.isNaN(Number(v))) return Number(v)
+  return undefined
+}
+
 function parseRiskContext(raw: string | null): Record<string, unknown> | null {
   if (!raw?.trim()) return null
   try { return JSON.parse(raw) as Record<string, unknown> } catch { return null }
@@ -54,22 +67,31 @@ export default function AlertsRail({
   openCount,
   supplierRowsById,
   onlyForOverallCriticalSuppliers,
+  /** ISO from overview meta — risk scores shown match this refresh (same as “Last updated”). */
+  riskDataAsOfIso,
 }: {
   refreshKey?: number
   openCount?: number
   supplierRowsById?: Map<string, SupplierRow>
   onlyForOverallCriticalSuppliers?: boolean
+  riskDataAsOfIso?: string
 }) {
   const [alerts, setAlerts] = useState<AlertRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [, setTimeTick] = useState(0)
+
+  useEffect(() => {
+    const t = setInterval(() => setTimeTick((x) => x + 1), 30000)
+    return () => clearInterval(t)
+  }, [])
 
   useEffect(() => {
     let cancel = false
     queueMicrotask(() => { if (!cancel) setLoading(true) })
     axios
       .get<{ alerts: AlertRecord[] }>(
-        '/api/alerts?status=open&limit=24&include_priority=1&severity=critical&exclude_types=MANUAL',
+        '/api/alerts?status=open&limit=10000&include_priority=1&severity=critical',
       )
       .then((r) => {
         if (cancel) return
@@ -120,18 +142,23 @@ export default function AlertsRail({
                 <th className="py-2.5 pl-5 pr-2">Supplier</th>
                 <th className="px-2 py-2.5">Severity</th>
                 <th className="px-2 py-2.5">Risk Score</th>
-                <th className="px-2 py-2.5 pr-5">Time</th>
+                <th className="px-2 py-2.5 pr-5" title="Relative time since last portfolio refresh (updates every 30s)">
+                  Updated
+                </th>
               </tr>
             </thead>
             <tbody>
               {alerts.map((a) => {
                 const isExpanded = expandedId === a.id
+                const sid = String(a.supplier_id || '').trim()
                 return (
                   <AlertTableRow
-                    key={a.id}
+                    key={a.public_id || String(a.id)}
                     alert={a}
                     isExpanded={isExpanded}
                     onToggle={() => setExpandedId(isExpanded ? null : a.id)}
+                    riskDataAsOfIso={riskDataAsOfIso}
+                    supplierRow={sid ? supplierRowsById?.get(sid) : undefined}
                   />
                 )
               })}
@@ -148,10 +175,14 @@ function AlertTableRow({
   alert: a,
   isExpanded,
   onToggle,
+  riskDataAsOfIso,
+  supplierRow,
 }: {
   alert: AlertRecord
   isExpanded: boolean
   onToggle: () => void
+  riskDataAsOfIso?: string
+  supplierRow?: SupplierRow
 }) {
   const score = riskScoreDisplay(a)
   const label = severityLabel(a.severity)
@@ -159,7 +190,19 @@ function AlertTableRow({
   const ctx = parseRiskContext(a.risk_context_json)
 
   const driverLabel = ctx?.primary_risk_driver ? String(ctx.primary_risk_driver) : null
-  const supplierName = String(a.title || '').replace(/^(CRITICAL|AUTO):?\s*/i, '').trim()
+  const supplierName = String(a.title || '').replace(/^(CRITICAL|AUTO|MANUAL):?\s*/i, '').trim()
+  const riskFresh = riskDataAsOfIso?.trim()
+    ? relTime(riskDataAsOfIso)
+    : '—'
+  const tip = [
+    riskDataAsOfIso?.trim()
+      ? `Portfolio risk data refreshed ${relTime(riskDataAsOfIso)} (${shortWhen(riskDataAsOfIso) || riskDataAsOfIso}).`
+      : '',
+    a.created_at ? `Alert opened: ${relTime(a.created_at)} (${shortWhen(a.created_at) || '—'}).` : '',
+    a.alert_type ? `Type: ${a.alert_type}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <>
@@ -175,12 +218,14 @@ function AlertTableRow({
           <span className={`inline-block rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${badge}`}>{label}</span>
         </td>
         <td className="px-2 py-3 text-xs font-semibold tabular-nums text-slate-800">{score ?? '—'}</td>
-        <td className="px-2 py-3 pr-5 text-[11px] text-slate-400">{relTime(a.created_at)}</td>
+        <td className="px-2 py-3 pr-5 text-[11px] text-slate-600" title={tip || undefined}>
+          {riskFresh}
+        </td>
       </tr>
       {isExpanded && (
         <tr>
           <td colSpan={4} className="border-b border-slate-100 bg-slate-50/60 px-5 py-4">
-            <AlertExpandedContent alert={a} ctx={ctx} driverLabel={driverLabel} />
+            <AlertExpandedContent alert={a} ctx={ctx} driverLabel={driverLabel} supplierRow={supplierRow} />
           </td>
         </tr>
       )}
@@ -215,27 +260,45 @@ function AlertExpandedContent({
   alert: a,
   ctx,
   driverLabel,
+  supplierRow,
 }: {
   alert: AlertRecord
   ctx: Record<string, unknown> | null
   driverLabel: string | null
+  supplierRow?: SupplierRow
 }) {
   const [narrative, setNarrative] = useState<string | null>(null)
   const [narrativeLoading, setNarrativeLoading] = useState(false)
 
+  useEffect(() => {
+    setNarrative(null)
+  }, [a.id, a.supplier_id, supplierRow?.overall_risk_score, supplierRow?.financial_risk_score])
+
   const fetchNarrative = useCallback(() => {
     if (narrative || narrativeLoading || !ctx) return
     setNarrativeLoading(true)
+    const live = supplierRow
+      ? {
+          overall_risk_score: numOrUndef(supplierRow.overall_risk_score),
+          financial_risk_score: numOrUndef(supplierRow.financial_risk_score),
+          geopolitical_risk_score: numOrUndef(supplierRow.geopolitical_risk_score),
+          performance_risk_score: numOrUndef(supplierRow.performance_risk_score),
+          dependency_risk_score: numOrUndef(supplierRow.dependency_risk_score),
+          spend_share_pct: numOrUndef(supplierRow.spend_share_pct),
+          overall_risk_level: supplierRow.overall_risk_level,
+        }
+      : undefined
     axios
       .post<{ narrative: string }>('/api/ai/synthesize/alert', {
         risk_context: ctx,
         supplier_id: a.supplier_id,
-        supplier_name: a.title?.replace(/^(CRITICAL|AUTO):?\s*/i, '').trim(),
+        supplier_name: a.title?.replace(/^(CRITICAL|AUTO|MANUAL):?\s*/i, '').trim(),
+        live_overview: live,
       })
       .then((r) => setNarrative(r.data.narrative))
       .catch(() => setNarrative(null))
       .finally(() => setNarrativeLoading(false))
-  }, [a.supplier_id, a.title, ctx, narrative, narrativeLoading])
+  }, [a.supplier_id, a.title, ctx, narrative, narrativeLoading, supplierRow])
 
   useEffect(() => { fetchNarrative() }, [fetchNarrative])
 
@@ -244,7 +307,18 @@ function AlertExpandedContent({
   const breakdown = (ctx?.pillar_breakdown || {}) as Record<string, number>
   const trendDir = ctx?.trend_direction ? String(ctx.trend_direction) : null
   const trendChange = typeof ctx?.trend_risk_change === 'number' ? ctx.trend_risk_change as number : null
-  const overall = variables.overall
+  const overall =
+    numOrUndef(supplierRow?.overall_risk_score) ??
+    numOrUndef(variables.overall)
+
+  const liveBreakdown = supplierRow
+    ? {
+        performance: numOrUndef(supplierRow.performance_risk_score),
+        financial: numOrUndef(supplierRow.financial_risk_score),
+        geo: numOrUndef(supplierRow.geopolitical_risk_score),
+        dependency: numOrUndef(supplierRow.dependency_risk_score),
+      }
+    : null
 
   const pillarData = [
     { label: 'Dependency', key: 'dependency', levelKey: 'dependency' },
@@ -252,16 +326,40 @@ function AlertExpandedContent({
     { label: 'Performance', key: 'performance', levelKey: 'performance' },
     { label: 'Geopolitical', key: 'geo', levelKey: 'geopolitical' },
   ]
-    .map((p) => ({
-      ...p,
-      score: breakdown[p.key] ?? variables[p.key] ?? null,
-      level: (levels[p.levelKey] || levels[p.key] || '').toUpperCase(),
-    }))
+    .map((p) => {
+      const liveScore = liveBreakdown ? liveBreakdown[p.key as keyof typeof liveBreakdown] : undefined
+      const snapScore = breakdown[p.key] ?? variables[p.key]
+      const score = typeof liveScore === 'number' ? liveScore : snapScore ?? null
+      return {
+        ...p,
+        score,
+        level: (levels[p.levelKey] || levels[p.key] || '').toUpperCase(),
+        live: typeof liveScore === 'number',
+      }
+    })
     .filter((p) => p.score !== null)
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
 
+  const spend = numOrUndef(supplierRow?.spend_share_pct)
+
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Role</span>
+        <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[10px] font-semibold text-white">
+          Senior Strategic Risk Analyst
+        </span>
+        {a.alert_type && (
+          <span className="text-[10px] rounded-full border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-600">
+            {a.alert_type}
+          </span>
+        )}
+      </div>
+      {a.body?.trim() && (
+        <p className="text-xs leading-relaxed text-slate-600 border-l-2 border-rose-200 pl-3">
+          {a.body}
+        </p>
+      )}
       {/* Why this alert */}
       <div>
         <div className="flex items-center gap-2 mb-2">
@@ -294,7 +392,9 @@ function AlertExpandedContent({
       {/* Pillar breakdown visual */}
       {pillarData.length > 0 && (
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Risk Breakdown</p>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+            Risk breakdown {supplierRow ? '(live portfolio refresh)' : '(from alert snapshot)'}
+          </p>
           <div className="space-y-2">
             {pillarData.map((p) => (
               <PillarBar key={p.key} label={p.label} score={p.score!} level={p.level || 'MEDIUM'} />
@@ -318,6 +418,16 @@ function AlertExpandedContent({
           )}
         </div>
       )}
+
+      {/* Loss / exposure */}
+      <div className="rounded-lg border border-amber-100 bg-amber-50/50 px-3 py-2.5">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800 mb-1">If unaddressed</p>
+        <p className="text-xs leading-relaxed text-slate-700">
+          {spend != null
+            ? `Roughly ${spend.toFixed(1)}% of spend in the current filtered view is tied to this supplier. Sustained failure could idle dependent production until alternates are qualified.`
+            : 'Sustained critical supplier failure typically causes line stoppage, expedite costs, and revenue-at-risk until mitigation or alternate sourcing is in place.'}
+        </p>
+      </div>
 
       {/* Action button */}
       {a.supplier_id?.trim() && (

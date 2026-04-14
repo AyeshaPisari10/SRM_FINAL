@@ -7,6 +7,61 @@ export function normalizeLevel(raw: unknown): string {
   return ''
 }
 
+/** Aligned with analytics/config/financial_proxy_map.json risk_levels */
+const FIN_BANDS: { k: keyof RiskDist; lo: number; hi: number }[] = [
+  { k: 'LOW', lo: 0, hi: 18 },
+  { k: 'MEDIUM', lo: 18, hi: 32 },
+  { k: 'HIGH', lo: 32, hi: 48 },
+  { k: 'CRITICAL', lo: 48, hi: 100.001 },
+]
+
+/** Aligned with analytics/geopolitical_risk.py GEO_RISK_LEVELS */
+const GEO_BANDS: { k: keyof RiskDist; lo: number; hi: number }[] = [
+  { k: 'LOW', lo: 0, hi: 12 },
+  { k: 'MEDIUM', lo: 12, hi: 22 },
+  { k: 'HIGH', lo: 22, hi: 30 },
+  { k: 'CRITICAL', lo: 30, hi: 100.001 },
+]
+
+function levelFromScoreBands(score: number, bands: { k: keyof RiskDist; lo: number; hi: number }[]): keyof RiskDist {
+  for (const b of bands) {
+    if (score >= b.lo && score < b.hi) return b.k
+  }
+  return 'CRITICAL'
+}
+
+/**
+ * Financial / geopolitical: use stored level when valid; otherwise derive from score
+ * (covers DATA_UNAVAILABLE and empty labels so counts sum to cohort size).
+ */
+export function effectiveFinGeoLevel(
+  row: SupplierRow,
+  levelKey: keyof SupplierRow,
+  scoreKey: keyof SupplierRow,
+  pillar: 'financial' | 'geopolitical',
+): keyof RiskDist | null {
+  const lv = normalizeLevel(row[levelKey])
+  if (lv) return lv
+  const v = row[scoreKey]
+  const s = typeof v === 'number' && !Number.isNaN(v) ? v : null
+  if (s == null) return null
+  return levelFromScoreBands(s, pillar === 'financial' ? FIN_BANDS : GEO_BANDS)
+}
+
+export function pillarLevelDistributionFinGeo(
+  rows: SupplierRow[],
+  levelKey: keyof SupplierRow,
+  scoreKey: keyof SupplierRow,
+  pillar: 'financial' | 'geopolitical',
+): RiskDist {
+  const d: RiskDist = { LOW: 0, MEDIUM: 0, HIGH: 0, CRITICAL: 0 }
+  for (const r of rows) {
+    const lv = effectiveFinGeoLevel(r, levelKey, scoreKey, pillar)
+    if (lv) d[lv]++
+  }
+  return d
+}
+
 export function avgScore(rows: SupplierRow[], key: keyof SupplierRow): number | null {
   const nums: number[] = []
   for (const r of rows) {

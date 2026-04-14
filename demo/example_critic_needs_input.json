@@ -1,0 +1,22 @@
+{
+  "_comment": "Static illustration of a below-threshold critic payload (SRM_CRITIC_CONFIDENCE_THRESHOLD default 0.6). Real responses come from critic_agent() at runtime.",
+  "confidence_score": 0.45,
+  "issues": ["Draft cites a driver not present in original_facts", "Overall risk delta rounded differently than source"],
+  "verdict": "REVIEW",
+  "requires_user_input": true,
+  "clarification_questions": [
+    "Which mitigation priority best matches your program goals?",
+    "Is live financial/geo refresh required before acting on this supplier?"
+  ],
+  "options": [
+    { "id": "pillar_ops", "label": "Prioritize operational / delivery performance" },
+    { "id": "pillar_fin", "label": "Prioritize financial stability" },
+    { "id": "pillar_geo", "label": "Prioritize geopolitical / location risk" },
+    { "id": "pillar_dep", "label": "Prioritize dependency / single-source exposure" }
+  ],
+  "suggestions": ["Validate the top driver against the latest PO batch before sign-off."],
+  "missing_data": ["Recent quarterly financials not in context"],
+  "ai_status": "NEEDS_INPUT",
+  "next_best_action": "Confirm mitigation priority with the category owner, then re-run analyze with clarification_answers.",
+  "priority": "HIGH"
+}

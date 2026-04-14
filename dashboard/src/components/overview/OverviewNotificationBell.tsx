@@ -39,7 +39,7 @@ export default function OverviewNotificationBell({ openCount, refreshKey }: { op
     if (!open) return
     let cancel = false
     axios
-      .get<{ alerts: AlertRecord[] }>('/api/alerts?status=open&limit=8&severity=critical&exclude_types=MANUAL')
+      .get<{ alerts: AlertRecord[] }>('/api/alerts?status=open&limit=8&severity=critical')
       .then((r) => {
         if (!cancel) setItems(r.data.alerts ?? [])
       })

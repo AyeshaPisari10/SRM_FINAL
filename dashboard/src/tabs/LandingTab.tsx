@@ -6,6 +6,7 @@ import CriticalAlternatesPanel from '../components/overview/CriticalAlternatesPa
 import OverviewRiskColumns from '../components/overview/OverviewRiskColumns'
 import RiskDimensionSummaryCards from '../components/overview/RiskDimensionSummaryCards'
 import { avgScore, levelDistribution } from '../components/overview/insightDashboardUtils'
+import type { AlertRecord } from '../types/api'
 import type { CascadeResponse, OverviewResponse, SupplierRow } from '../types/overview'
 
 function strEq(a: unknown, b: string): boolean {
@@ -39,7 +40,25 @@ export default function LandingTab({
   const [cascadeOpts, setCascadeOpts] = useState<CascadeResponse | null>(null)
   const [methodology, setMethodology] = useState<Record<string, unknown> | null>(null)
   const [materialLabels, setMaterialLabels] = useState<Record<string, string>>({})
+  const [portfolioAlerts, setPortfolioAlerts] = useState<AlertRecord[]>([])
   const location = useLocation()
+
+  useEffect(() => {
+    let cancel = false
+    axios
+      .get<{ alerts: AlertRecord[] }>(
+        '/api/alerts?status=open&limit=10000&include_priority=1&severity=critical',
+      )
+      .then((r) => {
+        if (!cancel) setPortfolioAlerts(r.data.alerts ?? [])
+      })
+      .catch(() => {
+        if (!cancel) setPortfolioAlerts([])
+      })
+    return () => {
+      cancel = true
+    }
+  }, [alertsRefreshKey])
 
   useEffect(() => {
     const h = (location.hash || '').replace(/^#/, '')
@@ -254,7 +273,7 @@ export default function LandingTab({
           </div>
         </div>
 
-        <TopStatsBar filtered={filtered} openAlertCount={openAlertCount} />
+        <TopStatsBar filtered={filtered} openAlertCount={openAlertCount} alertsRefreshKey={alertsRefreshKey} />
 
         <section className="mb-6">
           <RiskDimensionSummaryCards
@@ -280,8 +299,14 @@ export default function LandingTab({
             openCount={openAlertCount}
             supplierRowsById={supplierRowsByIdFiltered}
             onlyForOverallCriticalSuppliers
+            riskDataAsOfIso={overview?.meta?.overview_generated_at}
           />
-          <CriticalAlternatesPanel filteredRows={filtered} rowById={rowById} refreshKey={alertsRefreshKey} />
+          <CriticalAlternatesPanel
+            filteredRows={filtered}
+            rowById={rowById}
+            refreshKey={alertsRefreshKey}
+            openAlertsForPortfolio={portfolioAlerts}
+          />
         </div>
 
       </div>
@@ -289,12 +314,76 @@ export default function LandingTab({
   )
 }
 
-function TopStatsBar({ filtered, openAlertCount }: { filtered: SupplierRow[]; openAlertCount: number }) {
+function TopStatsBar({
+  filtered,
+  openAlertCount,
+  alertsRefreshKey = 0,
+}: {
+  filtered: SupplierRow[]
+  openAlertCount: number
+  alertsRefreshKey?: number
+}) {
+  const [scopedAlertCount, setScopedAlertCount] = useState<number | null>(null)
+  const [alertsCountLoading, setAlertsCountLoading] = useState(true)
+
+  useEffect(() => {
+    let cancel = false
+    const ids = new Set(
+      filtered.map((r) => String(r.supplier_id || '').trim()).filter(Boolean),
+    )
+    if (ids.size === 0) {
+      setScopedAlertCount(0)
+      setAlertsCountLoading(false)
+      return () => {
+        cancel = true
+      }
+    }
+    setAlertsCountLoading(true)
+    axios
+      .get<{ alerts: { supplier_id?: string }[] }>(
+        '/api/alerts?status=open&severity=critical&limit=10000',
+      )
+      .then((r) => {
+        if (cancel) return
+        const list = r.data.alerts ?? []
+        const criticalIds = new Set(
+          filtered
+            .filter((row) => String(row.overall_risk_level || '').trim().toUpperCase() === 'CRITICAL')
+            .map((row) => String(row.supplier_id || '').trim())
+            .filter(Boolean),
+        )
+        const n = list.filter((a) => {
+          const sid = String(a.supplier_id || '').trim()
+          return criticalIds.has(sid)
+        }).length
+        setScopedAlertCount(n)
+      })
+      .catch(() => {
+        if (!cancel) setScopedAlertCount(null)
+      })
+      .finally(() => {
+        if (!cancel) setAlertsCountLoading(false)
+      })
+    return () => {
+      cancel = true
+    }
+  }, [filtered, alertsRefreshKey])
+
   const avg = avgScore(filtered, 'overall_risk_score')
   const dist = levelDistribution(filtered, 'overall_risk_level')
   const highRiskPct = filtered.length > 0
     ? (((dist.HIGH + dist.CRITICAL) / filtered.length) * 100).toFixed(1)
     : '0'
+
+  const alertValue = alertsCountLoading
+    ? '…'
+    : String(scopedAlertCount ?? openAlertCount)
+  const alertSub = alertsCountLoading
+    ? undefined
+    : scopedAlertCount !== null && openAlertCount > scopedAlertCount
+      ? `${openAlertCount} open portfolio-wide`
+      : 'Open critical alerts · suppliers in current filters'
+
   return (
     <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
       <StatCard
@@ -312,9 +401,10 @@ function TopStatsBar({ filtered, openAlertCount }: { filtered: SupplierRow[]; op
       />
       <StatCard
         label="Critical Alerts"
-        value={String(openAlertCount)}
+        value={alertValue}
         icon="🔔"
         accent="bg-rose-50 text-rose-700 border-rose-200"
+        sub={alertSub}
       />
       <StatCard
         label="Avg. Risk Score"

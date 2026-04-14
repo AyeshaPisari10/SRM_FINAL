@@ -1,3 +1,4 @@
+# GitHub blocks pushing real API keys in .env — keep local; use .env.example on clone.
 .env
 # Keep SQLite DB in repo for demo/history (journal files stay local only)
 srm_data/*.sqlite-journal

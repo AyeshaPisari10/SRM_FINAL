@@ -14,6 +14,8 @@ export interface AlertRecord {
   lifecycle_status?: string
   assignee?: string | null
   correlation_id?: string | null
+  /** True when row is derived from portfolio CRITICAL (no DB alert yet). */
+  synthetic?: boolean
   /** Present when listing with include_priority=1 */
   priority_score?: number | null
   priority_risk_score?: number | null

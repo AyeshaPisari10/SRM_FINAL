@@ -59,12 +59,17 @@ def _inv_score(score: float | None, *, neutral: float = 50.0) -> float:
     return (100.0 - s) / 100.0
 
 
+_USER_PREF_RANK_BOOST = 0.10  # nudge score [0,1] when user saved this alternate in SQLite
+
+
 def rank_alternates(
     srm_root: Path,
     focal_supplier_id: str,
     focal_row: dict[str, Any] | None,
     alternates: list[dict[str, Any]],
     suppliers_by_id: dict[str, dict[str, Any]],
+    *,
+    user_preferred_alternate_ids: frozenset[str] | None = None,
 ) -> list[dict[str, Any]]:
     """
     Mutates copies: each alternate dict gains rank_score, rank_breakdown, rank_index.
@@ -113,10 +118,14 @@ def rank_alternates(
             "lower_operational_risk": round(t_perf, 4),
         }
         score = sum(weights[k] * breakdown[k] for k in keys)
+        user_pref = bool(user_preferred_alternate_ids and sid in user_preferred_alternate_ids)
+        if user_pref:
+            score = min(1.0, score + _USER_PREF_RANK_BOOST)
         item = dict(a)
         item["rank_breakdown"] = breakdown
         item["rank_weights_used"] = weights
         item["rank_score"] = round(score, 4)
+        item["user_saved_preference"] = user_pref
         item["focal_supplier_id"] = focal_supplier_id
         out.append(item)
 

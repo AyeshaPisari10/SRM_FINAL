@@ -252,6 +252,8 @@ def curated_facts_for_llm(full: dict[str, Any]) -> dict[str, Any]:
     for k in ("supplier_id", "supplier_name", "country", "user_clarifications", "correlation_id"):
         if full.get(k) is not None:
             out[k] = full[k]
+    if full.get("tracked_alternate_preferences"):
+        out["tracked_alternate_preferences"] = full["tracked_alternate_preferences"]
     return out
 
 
@@ -295,10 +297,21 @@ def build_ai_input(
     root = compute_root_cause_contribution_pct(row, srm_root)
     contrib = root.get("contribution_pct") or {}
 
+    tracked: list[dict[str, Any]] = []
+    if sid:
+        try:
+            tracked = srm_store.list_tracked_alternates_for_focal(srm_root, sid, limit=12)
+        except Exception:
+            logger.debug("tracked alternates failed", exc_info=True)
+
     note = (
-        "Facts from SRM overview (batch/PO merge). Not live market/geo unless refreshed elsewhere. "
+        "Operational and dependency from PO data and internal metrics. Financial and geopolitical scores "
+        "from live overview when overview is built with live pillars. "
         "root_cause_contribution_pct is deterministic from configured pillar weights × scores — do not override with guesses. "
-        "recent_alerts are HIGH/CRITICAL only (max {}). similar_cases meet min cosine similarity.".format(max_a)
+        "recent_alerts are HIGH/CRITICAL only (max {}). similar_cases meet min cosine similarity. "
+        "tracked_alternate_preferences are user-accepted alternates stored in SQLite (focal → alternate) — prioritize them in sourcing recommendations.".format(
+            max_a
+        )
     )
 
     payload: dict[str, Any] = {
@@ -326,6 +339,7 @@ def build_ai_input(
         "ai_driver_summary": ai_summary,
         "recent_alerts": _recent_alerts_payload(alerts),
         "similar_cases": similar,
+        "tracked_alternate_preferences": tracked,
         "root_cause_contribution_pct": contrib,
         "root_cause_full": root,
         "ai_input_limits": {

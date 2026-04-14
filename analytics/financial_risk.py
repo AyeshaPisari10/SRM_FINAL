@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -157,11 +158,13 @@ def _fetch_finnhub_news(ticker: str, api_key: str, cache: dict[str, Any]) -> dic
         total_articles = len(articles)
         negative_count = 0
         for a in articles:
-            headline = a.get("headline", "").lower()
-            if any(kw in headline for kw in NEGATIVE_KEYWORDS):
+            blob = (a.get("headline", "") + " " + a.get("summary", "")).lower()
+            if any(kw in blob for kw in NEGATIVE_KEYWORDS):
                 negative_count += 1
 
-        news_risk = min(100.0, negative_count * 15) if total_articles > 0 else None
+        # News volume alone signals monitoring load; keyword hits stay primary.
+        vol_signal = min(14.0, math.sqrt(float(total_articles)) * 1.8) if total_articles > 0 else 0.0
+        news_risk = min(100.0, negative_count * 22 + vol_signal) if total_articles > 0 else None
 
         result = {
             "ticker": fh_symbol,

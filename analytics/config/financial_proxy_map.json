@@ -86,17 +86,26 @@
   },
 
   "financial_risk_weights": {
-    "debt_risk":            0.20,
-    "liquidity_risk":       0.15,
-    "profitability_risk":   0.20,
-    "volatility_risk":      0.15,
-    "market_trend_risk":    0.15,
-    "news_sentiment_risk":  0.15
+    "debt_risk":            0.15,
+    "liquidity_risk":       0.10,
+    "profitability_risk":   0.16,
+    "volatility_risk":      0.20,
+    "market_trend_risk":    0.12,
+    "news_sentiment_risk":  0.27
+  },
+  "single_source_scale": 11,
+  "geographic_concentration_scale": 3.4,
+  "dependency_risk_weights": {
+    "spend_concentration_risk": 0.20,
+    "material_single_source_risk": 0.32,
+    "geographic_concentration_risk": 0.30,
+    "spend_volatility_risk": 0.10,
+    "lead_time_risk": 0.08
   },
   "risk_levels": {
-    "LOW":      { "min": 0,  "max": 25 },
-    "MEDIUM":   { "min": 25, "max": 45 },
-    "HIGH":     { "min": 45, "max": 65 },
-    "CRITICAL": { "min": 65, "max": 100.001 }
+    "LOW":      { "min": 0,  "max": 18 },
+    "MEDIUM":   { "min": 18, "max": 32 },
+    "HIGH":     { "min": 32, "max": 48 },
+    "CRITICAL": { "min": 48, "max": 100.001 }
   }
 }

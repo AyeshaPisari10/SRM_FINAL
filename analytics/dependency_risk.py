@@ -38,7 +38,7 @@ def _spend_concentration(po: pd.DataFrame) -> pd.Series:
     return (share_pct * 12).clip(0, 100)
 
 
-def _material_single_source(po: pd.DataFrame) -> pd.Series:
+def _material_single_source(po: pd.DataFrame, scale: float = 11.0) -> pd.Series:
     mat_col = "material" if "material" in po.columns else "material_code"
     mat_supplier_counts = po.groupby(mat_col)["supplier_id"].nunique()
 
@@ -50,11 +50,11 @@ def _material_single_source(po: pd.DataFrame) -> pd.Series:
             continue
         alt_counts = [mat_supplier_counts.get(m, 1) for m in materials]
         avg_alt = np.mean(alt_counts)
-        scores[sid] = float(min(100, max(0, (12 - avg_alt) * 8)))
+        scores[sid] = float(min(100, max(0, (12 - avg_alt) * scale)))
     return pd.Series(scores)
 
 
-def _geographic_concentration(po: pd.DataFrame, sm: pd.DataFrame) -> pd.Series:
+def _geographic_concentration(po: pd.DataFrame, sm: pd.DataFrame, share_scale: float = 3.4) -> pd.Series:
     merged = po.merge(
         sm[["supplier_id", "country"]],
         on="supplier_id",
@@ -72,7 +72,7 @@ def _geographic_concentration(po: pd.DataFrame, sm: pd.DataFrame) -> pd.Series:
     for sid in po["supplier_id"].unique():
         c = supplier_country.get(sid, "UNKNOWN")
         share = country_share.get(c, 0)
-        scores[sid] = float(min(100, max(0, share * 2.5)))
+        scores[sid] = float(min(100, max(0, share * share_scale)))
     return pd.Series(scores)
 
 
@@ -116,28 +116,33 @@ def calculate_dependency_risk(
         dep_cfg = {}
 
     weights = dep_cfg.get("weights", {
-        "spend_concentration_risk": 0.30,
-        "material_single_source_risk": 0.25,
-        "geographic_concentration_risk": 0.20,
-        "spend_volatility_risk": 0.15,
-        "lead_time_risk": 0.10,
+        "spend_concentration_risk": 0.20,
+        "material_single_source_risk": 0.32,
+        "geographic_concentration_risk": 0.30,
+        "spend_volatility_risk": 0.10,
+        "lead_time_risk": 0.08,
     })
     risk_levels = dep_cfg.get("risk_levels", {
-        "LOW": {"min": 0, "max": 20},
-        "MEDIUM": {"min": 20, "max": 32},
-        "HIGH": {"min": 32, "max": 42},
-        "CRITICAL": {"min": 42, "max": 100.001},
+        "LOW": {"min": 0, "max": 16},
+        "MEDIUM": {"min": 16, "max": 26},
+        "HIGH": {"min": 26, "max": 34},
+        "CRITICAL": {"min": 34, "max": 100.001},
     })
 
     po = enriched_po.copy()
     sm = supplier_master.copy()
 
     vol_mult = dep_cfg.get("spend_volatility_multiplier", 25)
-    logger.info("DEP_BATCH: computing for %d suppliers, vol_mult=%.1f", len(supplier_kpis), vol_mult)
+    ss_scale = float(dep_cfg.get("single_source_scale", 11))
+    geo_scale = float(dep_cfg.get("geographic_concentration_scale", 3.4))
+    logger.info(
+        "DEP_BATCH: computing for %d suppliers, vol_mult=%.1f, ss_scale=%.1f, geo_scale=%.1f",
+        len(supplier_kpis), vol_mult, ss_scale, geo_scale,
+    )
 
     conc = _spend_concentration(po)
-    single = _material_single_source(po)
-    geo_conc = _geographic_concentration(po, sm)
+    single = _material_single_source(po, scale=ss_scale)
+    geo_conc = _geographic_concentration(po, sm, share_scale=geo_scale)
     vol = _spend_volatility(po, multiplier=vol_mult)
     lt = _lead_time_risk(po)
     logger.debug("DEP_BATCH: spend_conc mean=%.2f, single_src mean=%.2f, geo_conc mean=%.2f, vol mean=%.2f, lt mean=%.2f",

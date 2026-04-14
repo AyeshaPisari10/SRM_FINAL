@@ -3,8 +3,11 @@ import { Link } from 'react-router-dom'
 import axios from 'axios'
 import {
   CartesianGrid,
+  ComposedChart,
+  Legend,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -15,6 +18,7 @@ import {
   avgScore,
   buildCountryAggregates,
   levelDistribution,
+  pillarLevelDistributionFinGeo,
 } from './insightDashboardUtils'
 import {
   narrativeDependency,
@@ -450,7 +454,31 @@ void METRIC_LABEL
 
 type TrendMetricKey = 'avg_overall' | 'avg_performance' | 'avg_financial' | 'avg_geo' | 'avg_dependency'
 
-function PortfolioTrendChart({ metricKey, accent, refreshKey }: { metricKey: TrendMetricKey; accent: string; refreshKey?: number }) {
+/** Sync with analytics/config/po_analytics_rules.json → performance_score.risk_levels.CRITICAL.min */
+const OPERATIONAL_CRITICAL_MIN = 32
+
+function PortfolioTrendChart({
+  metricKey,
+  accent,
+  refreshKey,
+  compareMetricKey,
+  compareName,
+  primaryName,
+  referenceLineY,
+  referenceLineLabel,
+  subtitle,
+}: {
+  metricKey: TrendMetricKey
+  accent: string
+  refreshKey?: number
+  /** Second line from the same snapshot series (e.g. avg overall vs avg operational). */
+  compareMetricKey?: TrendMetricKey
+  compareName?: string
+  primaryName?: string
+  referenceLineY?: number
+  referenceLineLabel?: string
+  subtitle?: string
+}) {
   const [points, setPoints] = useState<Record<string, unknown>[]>([])
 
   useEffect(() => {
@@ -470,31 +498,211 @@ function PortfolioTrendChart({ metricKey, accent, refreshKey }: { metricKey: Tre
   }, [refreshKey])
 
   const chartData = useMemo(() => {
-    return [...points].reverse().map((p) => ({
-      t: String(p.captured_at || '').slice(5, 16).replace('T', ' '),
-      v: typeof p[metricKey] === 'number' ? Number((p[metricKey] as number).toFixed(1)) : null,
-    }))
-  }, [points, metricKey])
+    return [...points].reverse().map((p) => {
+      const row: Record<string, string | number | null> = {
+        t: String(p.captured_at || '').slice(5, 16).replace('T', ' '),
+        v: typeof p[metricKey] === 'number' ? Number((p[metricKey] as number).toFixed(1)) : null,
+      }
+      if (compareMetricKey) {
+        row.v2 = typeof p[compareMetricKey] === 'number' ? Number((p[compareMetricKey] as number).toFixed(1)) : null
+      }
+      return row
+    })
+  }, [points, metricKey, compareMetricKey])
 
-  const hasData = chartData.some((d) => d.v != null)
+  const hasData = chartData.some((d) => d.v != null || (compareMetricKey && d.v2 != null))
+
+  const title = subtitle ?? 'Portfolio trend'
 
   return (
     <div className="mt-2">
-      <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500">Portfolio trend</p>
+      <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500">{title}</p>
       <div className="h-[120px] w-full">
         {hasData ? (
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
+            <LineChart data={chartData} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
               <XAxis dataKey="t" tick={{ fontSize: 7 }} interval="preserveStartEnd" />
               <YAxis domain={[0, 100]} tick={{ fontSize: 8 }} width={28} />
               <Tooltip />
-              <Line type="monotone" dataKey="v" name="Avg score" stroke={accent} strokeWidth={2} dot={false} connectNulls />
+              {referenceLineY != null ? (
+                <ReferenceLine
+                  y={referenceLineY}
+                  stroke="#fda4af"
+                  strokeDasharray="4 4"
+                  label={{ value: referenceLineLabel ?? '', fill: '#be123c', fontSize: 8 }}
+                />
+              ) : null}
+              <Line
+                type="monotone"
+                dataKey="v"
+                name={primaryName ?? 'Avg score'}
+                stroke={accent}
+                strokeWidth={2}
+                dot={false}
+                connectNulls
+              />
+              {compareMetricKey ? (
+                <Line
+                  type="monotone"
+                  dataKey="v2"
+                  name={compareName ?? 'Compare'}
+                  stroke="#94a3b8"
+                  strokeWidth={1.5}
+                  strokeDasharray="4 3"
+                  dot={false}
+                  connectNulls
+                />
+              ) : null}
+              <Legend wrapperStyle={{ fontSize: 9 }} />
             </LineChart>
           </ResponsiveContainer>
         ) : (
           <div className="flex h-full items-center justify-center rounded-lg bg-slate-50 px-2 text-center text-[10px] text-slate-500">
             No portfolio snapshots yet — click Refresh data to store points over time.
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+type PoMonthlyPoint = {
+  period: string
+  avg_delivery_delay_days: number | null
+  avg_quality_score: number | null
+  avg_fill_rate_pct: number | null
+  avg_rejection_rate_pct: number | null
+  po_line_count: number
+}
+
+/** Monthly rollups from Processed_data/po_data.csv (same source as operational scoring). */
+function PoOperationalMonthlyTrendChart({ refreshKey }: { refreshKey?: number }) {
+  const [payload, setPayload] = useState<{
+    points: PoMonthlyPoint[]
+    note?: string
+    bucket?: string
+  }>({ points: [] })
+
+  useEffect(() => {
+    let cancel = false
+    axios
+      .post<{
+        result?: {
+          points?: PoMonthlyPoint[]
+          note?: string
+          bucket?: string
+        }
+      }>('/api/metrics/query', {
+        query: 'po_operational_monthly_trend',
+        params: { limit_months: 24 },
+      })
+      .then((r) => {
+        if (!cancel) {
+          setPayload({
+            points: (r.data.result?.points as PoMonthlyPoint[]) ?? [],
+            note: r.data.result?.note,
+            bucket: r.data.result?.bucket,
+          })
+        }
+      })
+      .catch(() => {
+        if (!cancel) setPayload({ points: [] })
+      })
+    return () => {
+      cancel = true
+    }
+  }, [refreshKey])
+
+  const chartData = useMemo(() => payload.points, [payload.points])
+  const hasData = chartData.length > 0
+
+  return (
+    <div className="mt-2">
+      <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500">
+        PO history trend · by month of arrival
+      </p>
+      <p className="mb-1 text-[9px] leading-snug text-slate-400">
+        Averages across PO lines: delay (days vs due), quality score, fill %, rejection % — from{' '}
+        <span className="font-mono">Processed_data/po_data.csv</span>
+        {payload.bucket ? ` (${payload.bucket.replaceAll('_', ' ')})` : ''}.
+      </p>
+      <div className="h-[200px] w-full">
+        {hasData ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={chartData} margin={{ top: 4, right: 8, left: -14, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <XAxis dataKey="period" tick={{ fontSize: 8 }} interval="preserveStartEnd" />
+              <YAxis
+                yAxisId="delay"
+                tick={{ fontSize: 8 }}
+                width={36}
+                label={{ value: 'Days', angle: -90, position: 'insideLeft', fontSize: 9, fill: '#64748b' }}
+              />
+              <YAxis
+                yAxisId="pct"
+                orientation="right"
+                domain={[0, 100]}
+                tick={{ fontSize: 8 }}
+                width={32}
+                label={{
+                  value: '% / score',
+                  angle: 90,
+                  position: 'insideRight',
+                  fontSize: 9,
+                  fill: '#64748b',
+                }}
+              />
+              <Tooltip contentStyle={{ fontSize: 10 }} labelFormatter={(label) => `Month ${label}`} />
+              <Legend wrapperStyle={{ fontSize: 9 }} />
+              <Line
+                yAxisId="delay"
+                type="monotone"
+                dataKey="avg_delivery_delay_days"
+                name="Avg delay (days)"
+                stroke="#059669"
+                strokeWidth={2}
+                dot={false}
+                connectNulls
+              />
+              <Line
+                yAxisId="pct"
+                type="monotone"
+                dataKey="avg_quality_score"
+                name="Avg quality"
+                stroke="#2563eb"
+                strokeWidth={1.5}
+                dot={false}
+                connectNulls
+              />
+              <Line
+                yAxisId="pct"
+                type="monotone"
+                dataKey="avg_fill_rate_pct"
+                name="Avg fill %"
+                stroke="#0891b2"
+                strokeWidth={1.5}
+                strokeDasharray="4 3"
+                dot={false}
+                connectNulls
+              />
+              <Line
+                yAxisId="pct"
+                type="monotone"
+                dataKey="avg_rejection_rate_pct"
+                name="Avg rejection %"
+                stroke="#dc2626"
+                strokeWidth={1.5}
+                strokeDasharray="3 3"
+                dot={false}
+                connectNulls
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="flex h-full items-center justify-center rounded-lg bg-slate-50 px-2 text-center text-[10px] text-slate-500">
+            {payload.note ??
+              'No monthly PO aggregates yet — ensure Processed_data/po_data.csv exists and rows have arrival_date.'}
           </div>
         )}
       </div>
@@ -527,10 +735,10 @@ export default function OverviewRiskColumns({
   const geo = methodology?.geopolitical as Record<string, unknown> | undefined
   const dep = methodology?.dependency as Record<string, unknown> | undefined
 
-  const distGeo = levelDistribution(filtered, 'geopolitical_risk_level')
+  const distGeo = pillarLevelDistributionFinGeo(filtered, 'geopolitical_risk_level', 'geopolitical_risk_score', 'geopolitical')
   const distPerf = levelDistribution(filtered, 'performance_risk_level')
   const distDep = levelDistribution(filtered, 'dependency_risk_level')
-  const distFin = levelDistribution(filtered, 'financial_risk_level')
+  const distFin = pillarLevelDistributionFinGeo(filtered, 'financial_risk_level', 'financial_risk_score', 'financial')
 
   const perfKpis = useMemo(
     () =>
@@ -571,7 +779,7 @@ export default function OverviewRiskColumns({
         { key: 'weather_severity_risk', label: 'Weather' },
         { key: 'earthquake_risk', label: 'Earthquake' },
         { key: 'disaster_alert_risk', label: 'Disasters' },
-        { key: 'news_sentiment_risk', label: 'News sentiment' },
+        { key: 'news_sentiment_risk', label: 'War' },
       ]),
     [filtered],
   )
@@ -657,15 +865,19 @@ export default function OverviewRiskColumns({
           )}
         </div>
 
-        <TopSuppliersList
-          rows={filtered}
-          scoreKey="performance_risk_score"
-          levelKey="performance_risk_level"
-          color={ACCENT.op}
-          title="Top affected suppliers"
-        />
+        <PoOperationalMonthlyTrendChart refreshKey={trendRefreshKey} />
 
-        <PortfolioTrendChart metricKey="avg_performance" accent={ACCENT.op} refreshKey={trendRefreshKey} />
+        <PortfolioTrendChart
+          metricKey="avg_performance"
+          accent={ACCENT.op}
+          refreshKey={trendRefreshKey}
+          compareMetricKey="avg_overall"
+          primaryName="Avg operational"
+          compareName="Avg overall"
+          referenceLineY={OPERATIONAL_CRITICAL_MIN}
+          referenceLineLabel={`Op. CRIT ≥${OPERATIONAL_CRITICAL_MIN}`}
+          subtitle="Portfolio trend · operational vs overall"
+        />
         <PillarInsight pillar="operational">{narrativePerformance(filtered)}</PillarInsight>
         <PillarLink to="/analysis?pillar=operational" />
       </div>

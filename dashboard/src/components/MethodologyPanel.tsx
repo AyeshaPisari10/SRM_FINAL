@@ -28,6 +28,7 @@ export default function MethodologyPanel({
 
   const components = config.components ?? []
   const levels = config.risk_levels ?? {}
+  const hasFormulaCol = components.some((c) => (c as { formula?: string; expression?: string }).formula || (c as { expression?: string }).expression)
 
   return (
     <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
@@ -75,7 +76,7 @@ export default function MethodologyPanel({
                       <th className="text-left py-2 pr-3 font-semibold">Dimension</th>
                       <th className="text-left py-2 pr-3 font-semibold">Weight</th>
                       {components[0]?.source && <th className="text-left py-2 pr-3 font-semibold">Source</th>}
-                      {components[0]?.formula && <th className="text-left py-2 font-semibold">Formula</th>}
+                      {hasFormulaCol ? <th className="text-left py-2 font-semibold">Formula / expression</th> : null}
                     </tr>
                   </thead>
                   <tbody>
@@ -88,7 +89,13 @@ export default function MethodologyPanel({
                           {typeof c.weight === 'number' ? `${(c.weight * 100).toFixed(0)}%` : c.weight}
                         </td>
                         {c.source && <td className="py-2 pr-3 text-gray-500">{c.source}</td>}
-                        {c.formula && <td className="py-2 text-gray-500 font-mono text-[11px]">{c.formula}</td>}
+                        {hasFormulaCol ? (
+                          <td className="py-2 text-gray-500 font-mono text-[11px] break-all">
+                            {(c as { formula?: string; expression?: string }).formula ||
+                              (c as { expression?: string }).expression ||
+                              ''}
+                          </td>
+                        ) : null}
                       </tr>
                     ))}
                   </tbody>

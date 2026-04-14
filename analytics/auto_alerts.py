@@ -13,6 +13,7 @@ from typing import Any
 
 from analytics.safe_eval import SafeEvalError, eval_expression
 from analytics import events_outbound, srm_store
+from analytics.geopolitical_risk import GEO_RISK_LEVELS
 from analytics.logging_context import get_correlation_id
 
 logger = logging.getLogger(__name__)
@@ -20,8 +21,6 @@ logger = logging.getLogger(__name__)
 _CONFIG_NAME = "auto_alert_rules.json"
 _PO_ANALYTICS_RULES = Path("analytics") / "config" / "po_analytics_rules.json"
 _FIN_PROXY_MAP = Path("analytics") / "config" / "financial_proxy_map.json"
-# Matches analytics/geopolitical_risk.py GEO_RISK_LEVELS (avoid importing that module here).
-_GEO_CRITICAL_MIN = 55.0
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -55,7 +54,7 @@ def _synced_critical_thresholds(srm_root: Path) -> dict[str, float]:
         "performance": _critical_min_from_risk_levels(po, ["performance_score", "risk_levels"], 36.0),
         "dependency": _critical_min_from_risk_levels(po, ["dependency_risk", "risk_levels"], 32.0),
         "financial": _critical_min_from_risk_levels(fin, ["risk_levels"], 65.0),
-        "geo": _GEO_CRITICAL_MIN,
+        "geo": float(GEO_RISK_LEVELS["CRITICAL"]["min"]),
     }
 
 
@@ -127,6 +126,44 @@ def _row_vars(row: dict[str, Any]) -> dict[str, float] | None:
     if "overall" not in out:
         return None
     return out
+
+
+def _row_vars_for_auto_alert(row: dict[str, Any], thresholds: dict[str, float]) -> dict[str, float] | None:
+    """
+    Same as _row_vars, but if the row is marked overall CRITICAL and the score is missing
+    or below the configured CRITICAL band minimum, coerce so AUTO rules stay aligned with UI bands.
+    """
+    ov_min = float(thresholds.get("overall", 34.0))
+    out = _row_vars(row)
+    lv = str(row.get("overall_risk_level") or "").strip().upper()
+    if out is not None:
+        if lv == "CRITICAL" and out.get("overall") is not None and out["overall"] + 1e-9 < ov_min:
+            out["overall"] = ov_min
+        return out
+    if lv != "CRITICAL":
+        return None
+    mapping = {
+        "overall": "overall_risk_score",
+        "performance": "performance_risk_score",
+        "financial": "financial_risk_score",
+        "geo": "geopolitical_risk_score",
+        "dependency": "dependency_risk_score",
+    }
+    merged: dict[str, float] = {"overall": ov_min}
+    for short, key in mapping.items():
+        if short == "overall":
+            continue
+        v = row.get(key)
+        if v is None:
+            continue
+        try:
+            fv = float(v)
+        except (TypeError, ValueError):
+            continue
+        if math.isnan(fv):
+            continue
+        merged[short] = fv
+    return merged
 
 
 _PILLAR_LABELS = {
@@ -330,7 +367,7 @@ def scan_and_create_alerts(
             continue
         if supplier_ids is not None and sid not in supplier_ids:
             continue
-        vars_ = _row_vars(row)
+        vars_ = _row_vars_for_auto_alert(row, crit_thresholds)
         if not vars_:
             continue
         evaluated += 1

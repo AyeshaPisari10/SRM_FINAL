@@ -125,26 +125,26 @@
     }
   ],
   "performance_score": {
-    "description": "Composite 0–100 risk score calibrated for new PO dataset (24999 lines, ~136 POs/supplier). Baselines centered on data means: quality~87, fill~87%, rejection~12%.",
+    "description": "Composite 0–100 risk score calibrated for new PO dataset (24999 lines, ~136 POs/supplier). Baselines centered on data means: quality~87, fill~87%, rejection~12%. Delivery weighted higher for on-time exposure.",
     "apply_to_profiles": ["supplier_kpis", "material_kpis", "supplier_material_kpis"],
     "components": [
       {
         "id": "delivery_risk",
-        "weight": 0.30,
-        "expression": "min(100, max(0, max(avg_delivery_delay_days, 0) * 6 + max(-avg_delivery_delay_days, 0) * 1.0))",
+        "weight": 0.38,
+        "expression": "min(100, max(0, max(avg_delivery_delay_days, 0) * 9.0 + max(-avg_delivery_delay_days, 0) * 1.0))",
         "required_inputs": ["avg_delivery_delay_days"],
-        "note": "Late: delay*6 (5d late→30). Early: |delay|*1 (4d early→4). Data range: -4 to +8 days."
+        "note": "Late: delay×8.5. Early: |delay|×1. Heavier weight in composite vs quality/fill."
       },
       {
         "id": "quality_risk",
-        "weight": 0.35,
+        "weight": 0.30,
         "expression": "min(100, max(0, (89 - avg_quality_score) * 20))",
         "required_inputs": ["avg_quality_score"],
         "note": "Baseline 89 (top-quartile). Data range 86-89. Score: q=89→0, q=87→40, q=86→60."
       },
       {
         "id": "fill_rate_risk",
-        "weight": 0.20,
+        "weight": 0.17,
         "expression": "min(100, max(0, (89 - avg_fill_rate_pct) * 20))",
         "required_inputs": ["avg_fill_rate_pct"],
         "note": "Baseline 89%. Data range 86-90%. Score: fill=89→0, fill=87→40, fill=86→60."
@@ -152,35 +152,37 @@
       {
         "id": "rejection_risk",
         "weight": 0.15,
-        "expression": "min(100, max(0, (avg_rejection_rate_pct - 10) * 18))",
+        "expression": "min(100, max(0, (avg_rejection_rate_pct - 10) * 20))",
         "required_inputs": ["avg_rejection_rate_pct"],
         "note": "Baseline 10%. Data range 11-14%. Score: rej=10→0, rej=12→36, rej=14→72."
       }
     ],
     "output_column": "performance_risk_score",
     "risk_levels": {
-      "LOW":      { "min": 0,  "max": 20 },
-      "MEDIUM":   { "min": 20, "max": 30 },
-      "HIGH":     { "min": 30, "max": 40 },
-      "CRITICAL": { "min": 40, "max": 100.001 }
+      "LOW":      { "min": 0,  "max": 18 },
+      "MEDIUM":   { "min": 18, "max": 26 },
+      "HIGH":     { "min": 26, "max": 32 },
+      "CRITICAL": { "min": 32, "max": 100.001 }
     }
   },
   "dependency_risk": {
     "description": "Dependency risk from internal PO and supplier data. Calibrated for 25k PO dataset with 96 monthly lots.",
     "weights": {
-      "spend_concentration_risk":      0.30,
-      "material_single_source_risk":   0.25,
-      "geographic_concentration_risk": 0.20,
-      "spend_volatility_risk":         0.15,
-      "lead_time_risk":                0.10
+      "spend_concentration_risk":      0.20,
+      "material_single_source_risk":   0.32,
+      "geographic_concentration_risk": 0.30,
+      "spend_volatility_risk":         0.10,
+      "lead_time_risk":                0.08
     },
+    "single_source_scale": 11,
+    "geographic_concentration_scale": 3.4,
     "spend_volatility_multiplier": 25,
     "lead_time_multiplier": 1.5,
     "risk_levels": {
-      "LOW":      { "min": 0,  "max": 20 },
-      "MEDIUM":   { "min": 20, "max": 32 },
-      "HIGH":     { "min": 32, "max": 42 },
-      "CRITICAL": { "min": 42, "max": 100.001 }
+      "LOW":      { "min": 0,  "max": 16 },
+      "MEDIUM":   { "min": 16, "max": 26 },
+      "HIGH":     { "min": 26, "max": 34 },
+      "CRITICAL": { "min": 34, "max": 100.001 }
     }
   },
   "overall_risk": {

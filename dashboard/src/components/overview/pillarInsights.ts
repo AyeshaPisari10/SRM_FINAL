@@ -14,6 +14,17 @@ function kpiAvg(rows: SupplierRow[], key: string): number | null {
   return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
 }
 
+function kpiAvgFromGeoComponents(rows: SupplierRow[], key: string): number | null {
+  const vals: number[] = []
+  for (const r of rows) {
+    const g = r.geo_components
+    if (!g || typeof g !== 'object') continue
+    const v = g[key]
+    if (typeof v === 'number' && !Number.isNaN(v)) vals.push(v)
+  }
+  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
+}
+
 function worstSupplier(rows: SupplierRow[], scoreKey: keyof SupplierRow): { id: string; score: number } | null {
   let best: { id: string; score: number } | null = null
   for (const r of rows) {
@@ -32,10 +43,10 @@ export function narrativeGeo(rows: SupplierRow[]): string {
   const top = topCountriesByAvgOverall(rows, 1)[0]
   const worst = worstSupplier(rows, 'geopolitical_risk_score' as keyof SupplierRow)
 
-  const news = kpiAvg(rows, 'news_sentiment_risk')
-  const disaster = kpiAvg(rows, 'disaster_alert_risk')
-  const earthquake = kpiAvg(rows, 'earthquake_risk')
-  const weather = kpiAvg(rows, 'weather_severity_risk')
+  const news = kpiAvgFromGeoComponents(rows, 'news_sentiment_risk')
+  const disaster = kpiAvgFromGeoComponents(rows, 'disaster_alert_risk')
+  const earthquake = kpiAvgFromGeoComponents(rows, 'earthquake_risk')
+  const weather = kpiAvgFromGeoComponents(rows, 'weather_severity_risk')
 
   const parts: string[] = []
   if (avg != null) parts.push(`Avg geo risk: ${avg.toFixed(1)}/100.`)
@@ -44,7 +55,7 @@ export function narrativeGeo(rows: SupplierRow[]): string {
   if (worst) parts.push(`Riskiest: ${worst.id} (${worst.score.toFixed(1)}).`)
 
   const kpis: string[] = []
-  if (news != null) kpis.push(`News sentiment: ${news.toFixed(1)}`)
+  if (news != null) kpis.push(`War & conflict: ${news.toFixed(1)}`)
   if (disaster != null) kpis.push(`Disaster alerts: ${disaster.toFixed(1)}`)
   if (earthquake != null) kpis.push(`Earthquake: ${earthquake.toFixed(1)}`)
   if (weather != null) kpis.push(`Weather: ${weather.toFixed(1)}`)

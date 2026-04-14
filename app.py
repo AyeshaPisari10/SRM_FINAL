@@ -12,6 +12,7 @@ import logging
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -329,6 +330,33 @@ def _csv_lookup(path: Path, id_col: str = "supplier_id") -> dict[str, dict]:
 
 
 _overall_risk_levels_cache: dict[str, dict[str, float]] | None = None
+_overall_blend_weights_cache: dict[str, float] | None = None
+
+
+def _get_overall_blend_weights() -> dict[str, float]:
+    """Pillar weights for overall blend — aligned with analytics/config/po_analytics_rules.json overall_risk.weights."""
+    global _overall_blend_weights_cache
+    if _overall_blend_weights_cache is not None:
+        return _overall_blend_weights_cache
+    path = _HERE / "analytics" / "config" / "po_analytics_rules.json"
+    try:
+        with open(path, encoding="utf-8") as f:
+            rules = json.load(f)
+        ow = rules.get("overall_risk", {}).get("weights")
+        if isinstance(ow, dict) and ow:
+            _overall_blend_weights_cache = {
+                "performance": float(ow.get("performance", 0.30)),
+                "financial": float(ow.get("financial", 0.25)),
+                "geopolitical": float(ow.get("geopolitical", 0.20)),
+                "dependency": float(ow.get("dependency", 0.25)),
+            }
+            return _overall_blend_weights_cache
+    except Exception:
+        pass
+    _overall_blend_weights_cache = {
+        "performance": 0.30, "financial": 0.25, "geopolitical": 0.20, "dependency": 0.25,
+    }
+    return _overall_blend_weights_cache
 
 
 def _get_overall_risk_levels_from_config() -> dict[str, dict[str, float]]:
@@ -368,7 +396,7 @@ def _overall_level_from_score(score: float) -> str:
 
 
 def _blend_overall(p, f, g, d) -> tuple[float | None, str]:
-    w = {"performance": 0.32, "financial": 0.26, "geopolitical": 0.20, "dependency": 0.22}
+    w = _get_overall_blend_weights()
     parts: dict[str, float] = {}
     if p is not None and not (isinstance(p, float) and np.isnan(p)):
         parts["performance"] = float(p)
@@ -383,6 +411,167 @@ def _blend_overall(p, f, g, d) -> tuple[float | None, str]:
     tw = sum(w[k] for k in parts)
     overall = round(sum(parts[k] * (w[k] / tw) for k in parts), 2)
     return overall, _overall_level_from_score(overall)
+
+
+def _max_live_fin_geo_suppliers() -> int:
+    try:
+        return max(1, int(os.environ.get("SRM_LIVE_FIN_GEO_MAX_SUPPLIERS", "500") or 500))
+    except ValueError:
+        return 500
+
+
+def _live_fetch_worker_count() -> int:
+    """Parallel I/O workers for live fin/geo (bounded to avoid rate-limit storms)."""
+    try:
+        return max(2, min(32, int(os.environ.get("SRM_LIVE_FETCH_WORKERS", "14") or 14)))
+    except ValueError:
+        return 14
+
+
+def _country_key_geo(country: Any) -> str:
+    return str(country or "").strip().upper()
+
+
+def _parse_supplier_ids_query() -> tuple[bool, set[str]]:
+    """
+    If the supplier_ids key is absent, returns (False, set()) — live scope = all suppliers (capped).
+    If present (even empty), returns (True, ids) — empty means zero suppliers in scope.
+    """
+    if "supplier_ids" not in request.args:
+        return False, set()
+    parts: list[str] = []
+    for v in request.args.getlist("supplier_ids"):
+        for chunk in str(v).split(","):
+            s = chunk.strip()
+            if s:
+                parts.append(s)
+    return True, set(parts)
+
+
+def _apply_fin_geo_result_to_row(row: dict, fin: dict | None, geo: dict | None) -> None:
+    """Merge live fin/geo dicts into one supplier row and recompute overall."""
+    if fin and not fin.get("error"):
+        # Only overwrite when live produced a numeric score — else keep batch/CSV financial fields.
+        fs = fin.get("financial_risk_score")
+        if fs is not None and not (isinstance(fs, float) and np.isnan(fs)):
+            row["financial_risk_score"] = _safe(fs)
+            row["financial_risk_level"] = _safe_level(fin.get("financial_risk_level"))
+            fcomp = fin.get("components") or {}
+            row["fin_components"] = {k: _safe(v) for k, v in fcomp.items() if v is not None}
+    if geo and not geo.get("error"):
+        gs = geo.get("geopolitical_risk_score")
+        if gs is not None and not (isinstance(gs, float) and np.isnan(gs)):
+            row["geopolitical_risk_score"] = _safe(gs)
+            row["geopolitical_risk_level"] = _safe_level(geo.get("geopolitical_risk_level"))
+            gcomp = geo.get("components") or {}
+            row["geo_components"] = {k: _safe(v) for k, v in gcomp.items() if v is not None}
+
+    p, f, g, d = (
+        row.get("performance_risk_score"),
+        row.get("financial_risk_score"),
+        row.get("geopolitical_risk_score"),
+        row.get("dependency_risk_score"),
+    )
+    ov, ol = _blend_overall(p, f, g, d)
+    if ov is not None:
+        row["overall_risk_score"] = ov
+        row["overall_risk_level"] = ol
+    elif row.get("overall_risk_score") is not None:
+        try:
+            row["overall_risk_level"] = _overall_level_from_score(float(row["overall_risk_score"]))
+        except (TypeError, ValueError):
+            pass
+
+
+def _apply_live_fin_geo_to_rows(rows: list[dict], scope_ids: set[str]) -> tuple[int, dict[str, Any]]:
+    """
+    Overwrite financial + geopolitical from live APIs for suppliers in scope (parallel I/O).
+    Geopolitical calls are deduped by country (one live pull per country in scope).
+    Returns (rows_updated, meta_extras).
+    """
+    row_by_sid = {str(r.get("supplier_id", "")).strip(): r for r in rows}
+    scope_list = [s for s in sorted(scope_ids) if s in row_by_sid]
+    workers = _live_fetch_worker_count()
+
+    fin_by_sid: dict[str, dict | None] = {}
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        fut_map = {ex.submit(engine.get_financial_risk, sid): sid for sid in scope_list}
+        for fut in as_completed(fut_map):
+            sid = fut_map[fut]
+            try:
+                fin_by_sid[sid] = fut.result()
+            except Exception:
+                logger.exception("live financial fetch failed for %s", sid)
+                fin_by_sid[sid] = None
+
+    country_to_sids: dict[str, list[str]] = {}
+    no_country_sids: list[str] = []
+    for sid in scope_list:
+        r = row_by_sid.get(sid)
+        if not r:
+            continue
+        ck = _country_key_geo(r.get("country"))
+        if ck:
+            country_to_sids.setdefault(ck, []).append(sid)
+        else:
+            no_country_sids.append(sid)
+
+    geo_by_country: dict[str, dict | None] = {}
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        fut_map = {}
+        for ck in sorted(country_to_sids.keys()):
+
+            def _geo_country(c: str = ck) -> dict:
+                return engine.get_geopolitical_risk(country=c)
+
+            fut_map[ex.submit(_geo_country)] = ck
+        for fut in as_completed(fut_map):
+            ck = fut_map[fut]
+            try:
+                geo_by_country[ck] = fut.result()
+            except Exception:
+                logger.exception("live geopolitical fetch failed for country=%s", ck)
+                geo_by_country[ck] = None
+
+    geo_by_sid_fallback: dict[str, dict | None] = {}
+    if no_country_sids:
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            fut_map = {ex.submit(engine.get_geopolitical_risk, sid): sid for sid in no_country_sids}
+            for fut in as_completed(fut_map):
+                sid = fut_map[fut]
+                try:
+                    geo_by_sid_fallback[sid] = fut.result()
+                except Exception:
+                    logger.exception("live geopolitical fetch failed for %s", sid)
+                    geo_by_sid_fallback[sid] = None
+
+    n = 0
+    for sid in scope_list:
+        row = row_by_sid[sid]
+        fin = fin_by_sid.get(sid)
+        ck = _country_key_geo(row.get("country"))
+        if ck:
+            geo = geo_by_country.get(ck)
+        else:
+            geo = geo_by_sid_fallback.get(sid)
+        _apply_fin_geo_result_to_row(row, fin, geo)
+        n += 1
+
+    extras: dict[str, Any] = {
+        "live_fetch_workers": workers,
+        "live_fin_geo_scope_suppliers": len(scope_list),
+        "live_geo_country_fetches": len(country_to_sids),
+        "live_geo_supplier_fallback_fetches": len(no_country_sids),
+    }
+    logger.info(
+        "Live fin/geo parallel: workers=%s scope=%s fin=%s geo_countries=%s geo_sid_fallback=%s",
+        workers,
+        len(scope_list),
+        len(scope_list),
+        len(country_to_sids),
+        len(no_country_sids),
+    )
+    return n, extras
 
 
 def _apply_batch_scores_to_rows(rows: list[dict]) -> None:
@@ -460,7 +649,146 @@ def _apply_batch_scores_to_rows(rows: list[dict]) -> None:
         )
 
 
-def _build_overview():
+def _analytics_csv_write_enabled() -> bool:
+    """Default on: set SRM_WRITE_ANALYTICS_CSV_ON_REFRESH=0 to skip writing disk CSVs on refresh."""
+    v = (os.environ.get("SRM_WRITE_ANALYTICS_CSV_ON_REFRESH") or "1").strip().lower()
+    return v not in ("0", "false", "no", "off")
+
+
+def _write_overview_rows_to_analytics_csvs(rows: list[dict], out_dir: Path) -> dict[str, Any]:
+    """
+    Persist current overview fin/geo/overall (after live apply) to analytics_output/*.csv
+    so batch files match the last dashboard refresh.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fin_out: list[dict[str, Any]] = []
+    geo_out: list[dict[str, Any]] = []
+    scores_out: list[dict[str, Any]] = []
+
+    for row in rows:
+        sid = str(row.get("supplier_id", "")).strip()
+        if not sid:
+            continue
+        name = str(row.get("supplier_name", "") or "")
+        country = str(row.get("country", "") or "")
+        fin = row.get("fin_components") if isinstance(row.get("fin_components"), dict) else {}
+        gcomp = row.get("geo_components") if isinstance(row.get("geo_components"), dict) else {}
+
+        fin_out.append({
+            "supplier_id": sid,
+            "supplier_name": name,
+            "sm_country": country,
+            "domain": "",
+            "proxy_ticker": "NONE",
+            "mapping_reason": "overview_refresh_snapshot",
+            "debt_risk": fin.get("debt_risk"),
+            "liquidity_risk": fin.get("liquidity_risk"),
+            "profitability_risk": fin.get("profitability_risk"),
+            "volatility_risk": fin.get("volatility_risk"),
+            "market_trend_risk": fin.get("market_trend_risk"),
+            "news_sentiment_risk": fin.get("news_sentiment_risk"),
+            "financial_risk_score": row.get("financial_risk_score"),
+            "financial_risk_level": row.get("financial_risk_level") or "",
+            "data_source_yfinance": "OVERVIEW_REFRESH",
+            "data_source_finnhub": "OVERVIEW_REFRESH",
+            "finnhub_news_total": 0,
+            "finnhub_news_negative": 0,
+        })
+        geo_out.append({
+            "supplier_id": sid,
+            "supplier_name": name,
+            "sm_country": country,
+            "weather_severity_risk": gcomp.get("weather_severity_risk"),
+            "earthquake_risk": gcomp.get("earthquake_risk"),
+            "disaster_alert_risk": gcomp.get("disaster_alert_risk"),
+            "news_sentiment_risk": gcomp.get("news_sentiment_risk"),
+            "geopolitical_risk_score": row.get("geopolitical_risk_score"),
+            "geopolitical_risk_level": row.get("geopolitical_risk_level") or "",
+            "data_source": "OVERVIEW_REFRESH",
+            "live_weather_summary": "",
+            "live_earthquake_count": 0,
+            "live_disaster_count": 0,
+            "live_news_count": 0,
+        })
+        scores_out.append({
+            "supplier_id": sid,
+            "supplier_name": name,
+            "sm_country": country,
+            "performance_risk_score": row.get("performance_risk_score"),
+            "performance_risk_level": row.get("performance_risk_level") or "",
+            "financial_risk_score": row.get("financial_risk_score"),
+            "financial_risk_level": row.get("financial_risk_level") or "",
+            "geopolitical_risk_score": row.get("geopolitical_risk_score"),
+            "geopolitical_risk_level": row.get("geopolitical_risk_level") or "",
+            "dependency_risk_score": row.get("dependency_risk_score"),
+            "dependency_risk_level": row.get("dependency_risk_level") or "",
+            "overall_risk_score": row.get("overall_risk_score"),
+            "overall_risk_level": row.get("overall_risk_level") or "",
+        })
+
+    paths: dict[str, str] = {}
+    for name, data in (
+        ("financial_risk.csv", fin_out),
+        ("geopolitical_risk.csv", geo_out),
+        ("supplier_risk_scores.csv", scores_out),
+    ):
+        p = out_dir / name
+        pd.DataFrame(data).to_csv(p, index=False)
+        paths[name] = str(p)
+
+    logger.info("Wrote analytics_output CSVs from overview refresh: %s", ", ".join(paths))
+    return {"ok": True, "paths": paths, "rows": len(rows)}
+
+
+def _level_from_band_cfg(score: float, levels: dict[str, dict[str, float]]) -> str:
+    for name in ("LOW", "MEDIUM", "HIGH", "CRITICAL"):
+        b = levels.get(name)
+        if not b:
+            continue
+        lo, hi = float(b["min"]), float(b["max"])
+        if lo <= score < hi:
+            return name
+    return "CRITICAL"
+
+
+def _backfill_financial_geopolitical_levels(rows: list[dict]) -> None:
+    """If level is missing or DATA_UNAVAILABLE but a numeric score exists, assign band from config."""
+    fin_path = _HERE / "analytics" / "config" / "financial_proxy_map.json"
+    try:
+        with open(fin_path, encoding="utf-8") as f:
+            fin_lv = json.load(f).get("risk_levels") or {}
+    except Exception:
+        fin_lv = {}
+    if not fin_lv:
+        fin_lv = {
+            "LOW": {"min": 0, "max": 20}, "MEDIUM": {"min": 20, "max": 40},
+            "HIGH": {"min": 40, "max": 60}, "CRITICAL": {"min": 60, "max": 100.001},
+        }
+    from analytics.geopolitical_risk import GEO_RISK_LEVELS as geo_lv
+
+    for row in rows:
+        fs = row.get("financial_risk_score")
+        fl = str(row.get("financial_risk_level") or "").strip().upper()
+        if fs is not None and fl not in ("LOW", "MEDIUM", "HIGH", "CRITICAL"):
+            try:
+                row["financial_risk_level"] = _level_from_band_cfg(float(fs), fin_lv)
+            except (TypeError, ValueError):
+                pass
+        gs = row.get("geopolitical_risk_score")
+        gl = str(row.get("geopolitical_risk_level") or "").strip().upper()
+        if gs is not None and gl not in ("LOW", "MEDIUM", "HIGH", "CRITICAL"):
+            try:
+                row["geopolitical_risk_level"] = _level_from_band_cfg(float(gs), geo_lv)
+            except (TypeError, ValueError):
+                pass
+
+
+def _build_overview(
+    *,
+    live_fin_geo: bool | None = None,
+    live_scope_explicit: bool = False,
+    live_scope_ids: set[str] | None = None,
+) -> dict:
     global _overview_cache, _overview_cache_ts
     try:
         ttl = int(os.environ.get("SRM_OVERVIEW_CACHE_TTL_SEC", "0") or 0)
@@ -532,6 +860,26 @@ def _build_overview():
 
     _apply_batch_scores_to_rows(rows)
 
+    if live_fin_geo is None:
+        live_fin_geo = not _env_truthy("SRM_DISABLE_LIVE_FIN_GEO")
+
+    live_applied = 0
+    live_extras: dict[str, Any] = {}
+    if live_fin_geo:
+        if not live_scope_explicit:
+            scope = {str(r.get("supplier_id")) for r in rows if r.get("supplier_id")}
+        else:
+            scope = set(live_scope_ids or set())
+        cap = _max_live_fin_geo_suppliers()
+        if len(scope) > cap:
+            scope = set(sorted(scope)[:cap])
+            logger.warning("live fin/geo scope truncated to %d suppliers", cap)
+        if scope:
+            live_applied, live_extras = _apply_live_fin_geo_to_rows(rows, scope)
+            logger.info("Live fin/geo: updated %d rows (scope=%d)", live_applied, len(scope))
+
+    _backfill_financial_geopolitical_levels(rows)
+
     all_classes = sorted({c for r in rows for c in r.get("material_classes", []) if c and str(c) != "nan"})
     all_subclasses = sorted({c for r in rows for c in r.get("material_subclasses", []) if c and str(c) != "nan"})
 
@@ -549,9 +897,13 @@ def _build_overview():
         "meta": {
             "overview_generated_at": generated_at,
             "refresh_scope": (
-                "PO-based operational & dependency scores recomputed; financial & geopolitical "
-                "merged from analytics_output CSVs when present. Per-supplier live APIs: Risk Analysis tab."
+                "Operational & dependency scores from PO data (static until PO refresh). "
+                "Financial and geopolitical are fetched live in parallel (bounded workers; geo once per country in scope) "
+                "unless SRM_DISABLE_LIVE_FIN_GEO is set. Use supplier_ids + refresh=1 to limit live pulls to current filters. "
+                "Batch CSV merge fills gaps before live overwrite."
             ),
+            "live_fin_geo_applied": live_applied if live_fin_geo else 0,
+            **(live_extras if live_fin_geo else {}),
         },
     }
     logger.info("Overview cache built: %d suppliers", len(rows))
@@ -602,17 +954,39 @@ def api_root():
 def overview():
     global _overview_cache, _overview_cache_ts
     do_refresh = bool(request.args.get("refresh"))
+    _lf = request.args.get("live_fin_geo")
+    if _lf is None:
+        live_fin_geo = None
+    else:
+        live_fin_geo = str(_lf).strip().lower() in ("1", "true", "yes")
+    live_scope_explicit, live_scope_ids = _parse_supplier_ids_query()
     if do_refresh:
-        global _overall_risk_levels_cache
+        global _overall_risk_levels_cache, _overall_blend_weights_cache
         _overview_cache = None
         _overview_cache_ts = None
         _overall_risk_levels_cache = None
+        _overall_blend_weights_cache = None
         logger.info("Overview cache cleared (refresh request)")
-    data = _build_overview()
+    data = _build_overview(
+        live_fin_geo=live_fin_geo,
+        live_scope_explicit=live_scope_explicit,
+        live_scope_ids=live_scope_ids,
+    )
+    if do_refresh and _analytics_csv_write_enabled():
+        try:
+            csv_meta = _write_overview_rows_to_analytics_csvs(
+                data.get("suppliers") or [],
+                _HERE / "analytics_output",
+            )
+            data.setdefault("meta", {})["analytics_csv_write"] = csv_meta
+        except Exception:
+            logger.exception("analytics_output CSV write after overview refresh failed")
+            data.setdefault("meta", {})["analytics_csv_write"] = {"ok": False, "error": "write_failed"}
     logger.info(
-        "overview served suppliers=%s refresh=%s corr=%s",
+        "overview served suppliers=%s refresh=%s live_fin_geo=%s corr=%s",
         len(data.get("suppliers") or []),
         do_refresh,
+        live_fin_geo,
         get_correlation_id(),
     )
     if do_refresh and _env_truthy("SRM_SNAPSHOT_ON_OVERVIEW_REFRESH"):
@@ -819,8 +1193,9 @@ def supplier_alternates(supplier_id):
         data = _build_overview()
         by_id = {str(r.get("supplier_id")): r for r in data.get("suppliers") or []}
         focal_row = by_id.get(sid)
+        preferred = srm_store.preferred_alternate_ids_for_focal(_HERE, sid, limit=80)
         out["alternates"] = alternate_ranking.rank_alternates(
-            _HERE, sid, focal_row, list(out["alternates"]), by_id
+            _HERE, sid, focal_row, list(out["alternates"]), by_id, user_preferred_alternate_ids=preferred
         )
         out["ranking"] = {
             "enabled": True,
@@ -855,6 +1230,32 @@ def supplier_alternates(supplier_id):
     return jsonify(out)
 
 
+@app.route("/api/supplier/<supplier_id>/tracked-alternate", methods=["GET", "POST"])
+def supplier_tracked_alternate(supplier_id: str):
+    """Record or list user-accepted alternates in SQLite (tracked_alternate_selections). Body note e.g. accepted_solution."""
+    focal = str(supplier_id).strip()
+    if not focal:
+        return jsonify({"error": "supplier_id required"}), 400
+    if request.method == "GET":
+        rows = srm_store.list_tracked_alternates_for_focal(_HERE, focal)
+        return jsonify({"focal_supplier_id": focal, "tracked": rows})
+    body = request.json or {}
+    alt = str(body.get("alternate_supplier_id") or "").strip()
+    if not alt:
+        return jsonify({"error": "alternate_supplier_id required"}), 400
+    try:
+        out = srm_store.record_tracked_alternate(
+            _HERE,
+            focal,
+            alt,
+            material_code=body.get("material_code"),
+            note=body.get("note"),
+        )
+        return jsonify(out)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
 def _load_methodology_dict() -> dict:
     """Formulas, weights, levels from config files (shared by /api/methodology and AI tools)."""
     cfg_path = _HERE / "analytics" / "config" / "po_analytics_rules.json"
@@ -864,50 +1265,75 @@ def _load_methodology_dict() -> dict:
     with open(proxy_path) as f:
         proxy = json.load(f)
 
+    fw = proxy["financial_risk_weights"]
+    dep_r = rules["dependency_risk"]
+    dep_w = dep_r["weights"]
+    ss = dep_r.get("single_source_scale", 11)
+    gcs = dep_r.get("geographic_concentration_scale", 3.4)
+    ow_tot = rules.get("overall_risk", {}).get("weights") or {}
+    ow_perf = float(ow_tot.get("performance", 0.30))
+    ow_fin = float(ow_tot.get("financial", 0.25))
+    ow_geo = float(ow_tot.get("geopolitical", 0.20))
+    ow_dep = float(ow_tot.get("dependency", 0.25))
+
+    perf_raw = rules["performance_score"]["components"]
+    perf_components: list = []
+    for c in perf_raw:
+        row = dict(c)
+        # UI expects "formula"; scoring uses SafeEval on "expression" — expose same string
+        if row.get("expression") and not row.get("formula"):
+            row["formula"] = row["expression"]
+        perf_components.append(row)
+
     return {
         "performance": {
-            "overall_weight": 0.30,
-            "data_source": "Internal PO history",
-            "components": rules["performance_score"]["components"],
+            "overall_weight": ow_perf,
+            "data_source": "Internal PO history (same expressions as analytics/scoring.apply_performance_score)",
+            "components": perf_components,
             "risk_levels": rules["performance_score"]["risk_levels"],
         },
         "financial": {
-            "overall_weight": 0.25,
+            "overall_weight": ow_fin,
             "data_source": "yfinance (live) + Finnhub (live)",
-            "weights": proxy["financial_risk_weights"],
+            "weights": fw,
             "risk_levels": proxy["risk_levels"],
             "components": [
-                {"id": "debt_risk", "weight": 0.20, "source": "yfinance", "formula": "D/E × 30"},
-                {"id": "liquidity_risk", "weight": 0.15, "source": "yfinance", "formula": "(2.0 - CR) × 60"},
-                {"id": "profitability_risk", "weight": 0.20, "source": "yfinance", "formula": "(10 - PM%) × 12"},
-                {"id": "volatility_risk", "weight": 0.15, "source": "yfinance", "formula": "daily_vol × 4000"},
-                {"id": "market_trend_risk", "weight": 0.15, "source": "yfinance", "formula": "-annual_return × 200"},
-                {"id": "news_sentiment_risk", "weight": 0.15, "source": "Finnhub", "formula": "neg_articles × 15"},
+                {"id": "debt_risk", "weight": fw.get("debt_risk"), "source": "yfinance", "formula": "D/E × 30"},
+                {"id": "liquidity_risk", "weight": fw.get("liquidity_risk"), "source": "yfinance", "formula": "(2.0 - CR) × 60"},
+                {"id": "profitability_risk", "weight": fw.get("profitability_risk"), "source": "yfinance", "formula": "(10 - PM%) × 12"},
+                {"id": "volatility_risk", "weight": fw.get("volatility_risk"), "source": "yfinance", "formula": "daily_vol × 4000"},
+                {"id": "market_trend_risk", "weight": fw.get("market_trend_risk"), "source": "yfinance", "formula": "-annual_return × 200"},
+                {"id": "news_sentiment_risk", "weight": fw.get("news_sentiment_risk"), "source": "Finnhub",
+                 "formula": "neg×22 + min(14, √articles×1.8) headline+summary keywords"},
             ],
         },
         "geopolitical": {
-            "overall_weight": 0.20,
+            "overall_weight": ow_geo,
             "data_source": "Open-Meteo, USGS, GDACS, Google News (all live)",
-            "risk_levels": {"LOW": {"min": 0, "max": 15}, "MEDIUM": {"min": 15, "max": 35},
-                            "HIGH": {"min": 35, "max": 55}, "CRITICAL": {"min": 55, "max": 100.001}},
+            "risk_levels": {"LOW": {"min": 0, "max": 12}, "MEDIUM": {"min": 12, "max": 22},
+                            "HIGH": {"min": 22, "max": 30}, "CRITICAL": {"min": 30, "max": 100.001}},
             "components": [
-                {"id": "weather_severity_risk", "weight": 0.20, "source": "Open-Meteo", "formula": "severity / 385 × 100"},
-                {"id": "earthquake_risk", "weight": 0.20, "source": "USGS", "formula": "Σ(mag-3) × 15"},
-                {"id": "disaster_alert_risk", "weight": 0.25, "source": "GDACS RSS", "formula": "matches × 25"},
-                {"id": "news_sentiment_risk", "weight": 0.35, "source": "Google News RSS", "formula": "neg_count × 20"},
+                {"id": "weather_severity_risk", "weight": 0.18, "source": "Open-Meteo",
+                 "formula": "0.68×forecast_stress + 0.32×latitude_climate_baseline"},
+                {"id": "earthquake_risk", "weight": 0.14, "source": "USGS", "formula": "0.55×(Σ(mag-3)×15) capped 100"},
+                {"id": "disaster_alert_risk", "weight": 0.28, "source": "GDACS RSS", "formula": "matches × 25"},
+                {"id": "news_sentiment_risk", "weight": 0.40, "source": "Google News RSS",
+                 "formula": "war/conflict hits×14 + secondary×5 (title+summary)"},
             ],
         },
         "dependency": {
-            "overall_weight": 0.25,
+            "overall_weight": ow_dep,
             "data_source": "Internal PO history",
             "components": [
-                {"id": "spend_concentration_risk", "weight": 0.30, "formula": "spend_share% × 12"},
-                {"id": "material_single_source_risk", "weight": 0.25, "formula": "(12 - avg_alternatives) × 8"},
-                {"id": "geographic_concentration_risk", "weight": 0.20, "formula": "country_share% × 2.5"},
-                {"id": "spend_volatility_risk", "weight": 0.15, "formula": "CV × 25"},
-                {"id": "lead_time_risk", "weight": 0.10, "formula": "avg_lead_time × 1.5"},
+                {"id": "spend_concentration_risk", "weight": dep_w.get("spend_concentration_risk"), "formula": "spend_share% × 12"},
+                {"id": "material_single_source_risk", "weight": dep_w.get("material_single_source_risk"),
+                 "formula": f"(12 - avg_alternatives) × {ss}"},
+                {"id": "geographic_concentration_risk", "weight": dep_w.get("geographic_concentration_risk"),
+                 "formula": f"country_share% × {gcs}"},
+                {"id": "spend_volatility_risk", "weight": dep_w.get("spend_volatility_risk"), "formula": "CV × 25"},
+                {"id": "lead_time_risk", "weight": dep_w.get("lead_time_risk"), "formula": "avg_lead_time × 1.5"},
             ],
-            "risk_levels": rules["dependency_risk"]["risk_levels"],
+            "risk_levels": dep_r["risk_levels"],
         },
         "overall": {
             "data_source": "Weighted composite of operational, financial, geopolitical, and dependency scores (batch run)",
@@ -1022,7 +1448,10 @@ def _react_tool_list_ranked_alternates(args: dict) -> str:
     data = _build_overview()
     by_id = {str(r.get("supplier_id")): r for r in data.get("suppliers") or []}
     focal_row = by_id.get(sid)
-    raw["alternates"] = alternate_ranking.rank_alternates(_HERE, sid, focal_row, list(alts), by_id)
+    preferred = srm_store.preferred_alternate_ids_for_focal(_HERE, sid, limit=80)
+    raw["alternates"] = alternate_ranking.rank_alternates(
+        _HERE, sid, focal_row, list(alts), by_id, user_preferred_alternate_ids=preferred
+    )
     for a in raw["alternates"]:
         codes = a.get("shared_material_codes")
         if isinstance(codes, list) and len(codes) > 12:
@@ -1151,7 +1580,7 @@ def store_snapshots_cohort_trend():
 @app.route("/api/alerts", methods=["GET"])
 def alerts_list():
     status = request.args.get("status")
-    lim = min(int(request.args.get("limit", 100)), 500)
+    lim = min(int(request.args.get("limit", 10000)), 50000)
     raw_sev = (request.args.get("severity") or "").strip()
     sev_list = [x.strip() for x in raw_sev.split(",") if x.strip()] if raw_sev else None
     raw_ex = (request.args.get("exclude_types") or "").strip()
@@ -1374,16 +1803,14 @@ def chat_analytics():
     out = langgraph_orchestrator.run_chat(
         msg,
         srm_root=_HERE,
-        get_overview=_build_overview,
+        get_overview=lambda: _build_overview(),
         use_llm_fallback=bool(use_llm),
     )
-    if "error" not in out:
-        return jsonify(out)
     if out.get("error") in ("no_matching_query", "message is required"):
         return jsonify(out), 400
-    if out.get("query"):
+    if out.get("query") and out.get("error"):
         return jsonify(out), 400
-    return jsonify(out), 502
+    return jsonify(out)
 
 
 @app.route("/api/metrics/query", methods=["POST"])
@@ -1594,12 +2021,28 @@ def ai_synthesize_alternates():
     for a in raw_alts:
         sid = str(a.get("supplier_id") or "")
         if sid and sid in by_id:
-            a["batch_overall_risk_score"] = by_id[sid].get("overall_risk_score")
-            a["country"] = a.get("country") or by_id[sid].get("country")
-            a["supplier_name"] = a.get("supplier_name") or by_id[sid].get("supplier_name")
+            ov = by_id[sid]
+            a["batch_overall_risk_score"] = ov.get("overall_risk_score")
+            a["financial_risk_score"] = ov.get("financial_risk_score")
+            a["geopolitical_risk_score"] = ov.get("geopolitical_risk_score")
+            a["country"] = a.get("country") or ov.get("country")
+            a["supplier_name"] = a.get("supplier_name") or ov.get("supplier_name")
+
+    focal_alerts_raw = body.get("focal_alerts")
+    focal_alerts: list[dict[str, Any]] = []
+    if isinstance(focal_alerts_raw, list):
+        for x in focal_alerts_raw[:8]:
+            if not isinstance(x, dict):
+                continue
+            focal_alerts.append({
+                "title": str(x.get("title") or "")[:240],
+                "severity": str(x.get("severity") or "")[:32],
+                "alert_type": str(x.get("alert_type") or "")[:32],
+                "body": str(x.get("body") or "")[:400],
+            })
 
     result = langgraph_orchestrator.synthesize_alternate_narrative(
-        focal, focal_data, raw_alts,
+        focal, focal_data, raw_alts, focal_alerts=focal_alerts or None,
     )
     return jsonify(result)
 
@@ -1628,33 +2071,47 @@ def ai_synthesize_alert():
     expr = ctx.get("condition_expr") or ""
     summary = ctx.get("summary") or ""
 
+    live_overview = body.get("live_overview")
+    if not isinstance(live_overview, dict):
+        live_overview = {}
+
     if not azure_llm.llm_configured():
         narrative = _build_deterministic_alert_narrative(
             sid, sname, variables, levels, driver, breakdown,
-            trend_dir, trend_change, rule_id, expr,
+            trend_dir, trend_change, rule_id, expr, live_overview=live_overview,
         )
         return jsonify({"narrative": narrative, "source": "deterministic"})
 
-    prompt = f"""You are a supply chain risk analyst. Write a clear, concise explanation of why supplier {sid} ({sname}) triggered a critical alert. Use plain language that a procurement manager can understand.
+    live_blob = ""
+    if live_overview:
+        live_blob = f"\n- Current live portfolio snapshot (latest refresh): {json.dumps(live_overview, default=str)[:3500]}"
+
+    prompt = f"""You are a Senior Strategic Risk Analyst advising an executive procurement committee.
+Write a clear explanation of why supplier {sid} ({sname}) is in critical alert state. Use plain language.
 
 Context:
 - Rule triggered: {rule_id} (condition: {expr})
-- Overall risk score: {variables.get('overall', 'N/A')}/100
+- Overall risk score (from alert snapshot): {variables.get('overall', 'N/A')}/100
 - Primary risk driver: {driver}
 - Pillar scores: Performance={variables.get('performance', 'N/A')}, Financial={variables.get('financial', 'N/A')}, Geopolitical={variables.get('geo', 'N/A')}, Dependency={variables.get('dependency', 'N/A')}
 - Risk levels: {json.dumps(levels)}
 - Trend: {trend_dir} (change: {trend_change if trend_change is not None else 'no data'})
+- Alert summary field: {summary[:500] if summary else 'N/A'}{live_blob}
 
-Write 3-4 paragraphs:
-1. WHY this alert was triggered — explain the threshold breach in simple terms
-2. What the primary risk driver means practically (e.g. if dependency is high, explain what that implies for supply continuity)
-3. The pillar breakdown — explain each score relative to thresholds (LOW<22, MEDIUM 22-31, HIGH 31-34, CRITICAL>34 for overall)
-4. What action the procurement team should consider
+Write 4-5 short paragraphs:
+1. WHY this alert fired — threshold / rule breach in simple terms
+2. What the primary driver means for supply continuity
+3. Pillar interpretation vs bands (LOW/MEDIUM/HIGH/CRITICAL as applicable)
+4. Potential loss / exposure if the situation is NOT addressed (use spend share % only as qualitative exposure if provided — no dollar claims without data)
+5. Concrete next steps for procurement
 
-Keep it professional but accessible. No JSON, no code."""
+No JSON, no code."""
 
     try:
-        system_msg = "You are a supply chain risk analyst writing clear, actionable explanations for procurement managers."
+        system_msg = (
+            "You are a Senior Strategic Risk Analyst. Be precise, non-alarmist, and actionable. "
+            "Do not invent financial figures; use only numbers from the context."
+        )
         narrative = azure_llm.chat_completion(system_msg, prompt, temperature=0.3)
         if not narrative.strip():
             raise ValueError("Empty LLM response")
@@ -1663,7 +2120,7 @@ Keep it professional but accessible. No JSON, no code."""
         logger.exception("LLM alert narrative failed, using deterministic fallback")
         narrative = _build_deterministic_alert_narrative(
             sid, sname, variables, levels, driver, breakdown,
-            trend_dir, trend_change, rule_id, expr,
+            trend_dir, trend_change, rule_id, expr, live_overview=live_overview,
         )
         return jsonify({"narrative": narrative, "source": "deterministic"})
 
@@ -1672,6 +2129,8 @@ def _build_deterministic_alert_narrative(
     sid: str, sname: str, variables: dict, levels: dict,
     driver: str, breakdown: dict, trend_dir: str,
     trend_change, rule_id: str, expr: str,
+    *,
+    live_overview: dict | None = None,
 ) -> str:
     overall = variables.get("overall")
     parts = []
@@ -1696,7 +2155,7 @@ def _build_deterministic_alert_narrative(
                          "affect their ability to fulfill orders reliably.",
             "Performance": "This means the vendor has operational issues — late deliveries, quality "
                            "deviations, low fill rates, or high rejection rates on purchase orders.",
-            "Geopolitical": "This reflects elevated country-level risks — negative news sentiment, "
+            "Geopolitical": "This reflects elevated country-level risks — war / conflict headlines, "
                             "natural disaster exposure, earthquake zones, or severe weather patterns "
                             "affecting the supplier's operating region.",
         }.get(driver, f"The {driver} pillar is the strongest contributor to the overall risk score.")
@@ -1724,6 +2183,45 @@ def _build_deterministic_alert_narrative(
             trend_text += f" with a change of {trend_change:+.1f} points since the last snapshot"
         trend_text += "."
         parts.append(trend_text)
+
+    if live_overview:
+        lo_parts = []
+        for k, lab in [
+            ("overall_risk_score", "Live overall"),
+            ("financial_risk_score", "Live financial"),
+            ("geopolitical_risk_score", "Live geopolitical"),
+            ("dependency_risk_score", "Dependency"),
+            ("performance_risk_score", "Performance"),
+            ("spend_share_pct", "Spend share %"),
+        ]:
+            v = live_overview.get(k)
+            if v is not None and str(v).strip() != "":
+                try:
+                    lo_parts.append(f"{lab}: {float(v):.2f}" if isinstance(v, (int, float)) else f"{lab}: {v}")
+                except (TypeError, ValueError):
+                    lo_parts.append(f"{lab}: {v}")
+        if lo_parts:
+            parts.append(
+                "Latest portfolio refresh (live where applicable): " + "; ".join(lo_parts) + "."
+            )
+
+    spend = None
+    if live_overview:
+        try:
+            s = live_overview.get("spend_share_pct")
+            spend = float(s) if s is not None and str(s).strip() != "" else None
+        except (TypeError, ValueError):
+            spend = None
+    if spend is not None:
+        parts.append(
+            f"If unaddressed, roughly {spend:.1f}% of spend share in the current filtered view is exposed to this "
+            f"supplier's failure mode — translating to potential line stoppage or expedite costs until alternates are qualified."
+        )
+    else:
+        parts.append(
+            "If unaddressed, typical impacts include production delays, expedited freight, and revenue-at-risk until "
+            "alternate sourcing is qualified or the focal supplier recovers."
+        )
 
     parts.append(
         f"Recommended action: Review alternate suppliers for {sid} and consider "
@@ -2088,7 +2586,7 @@ srm_scheduler.start_srm_scheduler(_scheduled_snapshots, _snap_min, _scheduled_au
 
 if __name__ == "__main__":
     _build_overview()
-    _port = int(os.environ.get("SRM_API_PORT", "5050"))
+    _port = int(os.environ.get("SRM_API_PORT", "5055"))
     print("\n  Supply Risk Management API")
     print(f"  http://localhost:{_port}\n")
     app.run(host="0.0.0.0", port=_port, debug=False)

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -36,6 +37,14 @@ import numpy as np
 import pandas as pd
 
 from analytics import ssl_compat
+from analytics.geopolitical_risk import (
+    GEO_RISK_LEVELS as _GEO_RISK_LEVELS,
+    GEO_WEIGHTS as _GEO_COMPONENT_WEIGHTS,
+    NEGATIVE_KEYWORDS as GEO_NEGATIVE_KEYWORDS,
+    WAR_CONFLICT_KEYWORDS,
+    _climate_baseline_risk,
+    _gdacs_text_matches_country,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +68,56 @@ FINNHUB_API_KEY = "d7b5r81r01ql9e4led00d7b5r81r01ql9e4led0g"
 _SRM_ROOT = Path(__file__).resolve().parent.parent
 
 _OVERALL_RISK_LEVELS_CACHE: dict[str, dict[str, float]] | None = None
+_PERFORMANCE_RISK_LEVELS_CACHE: dict[str, dict[str, float]] | None = None
+_DEPENDENCY_RISK_LEVELS_CACHE: dict[str, dict[str, float]] | None = None
+
+
+def _get_dependency_risk_levels() -> dict[str, dict[str, float]]:
+    """Aligned with analytics/config/po_analytics_rules.json → dependency_risk.risk_levels."""
+    global _DEPENDENCY_RISK_LEVELS_CACHE
+    if _DEPENDENCY_RISK_LEVELS_CACHE is not None:
+        return _DEPENDENCY_RISK_LEVELS_CACHE
+    path = _SRM_ROOT / "analytics" / "config" / "po_analytics_rules.json"
+    try:
+        with open(path, encoding="utf-8") as f:
+            rules = json.load(f)
+        lv = rules.get("dependency_risk", {}).get("risk_levels")
+        if isinstance(lv, dict) and lv:
+            _DEPENDENCY_RISK_LEVELS_CACHE = lv
+            return _DEPENDENCY_RISK_LEVELS_CACHE
+    except Exception:
+        pass
+    _DEPENDENCY_RISK_LEVELS_CACHE = {
+        "LOW": {"min": 0, "max": 16},
+        "MEDIUM": {"min": 16, "max": 26},
+        "HIGH": {"min": 26, "max": 34},
+        "CRITICAL": {"min": 34, "max": 100.001},
+    }
+    return _DEPENDENCY_RISK_LEVELS_CACHE
+
+
+def _get_performance_risk_levels() -> dict[str, dict[str, float]]:
+    """Aligned with analytics/config/po_analytics_rules.json → performance_score.risk_levels."""
+    global _PERFORMANCE_RISK_LEVELS_CACHE
+    if _PERFORMANCE_RISK_LEVELS_CACHE is not None:
+        return _PERFORMANCE_RISK_LEVELS_CACHE
+    path = _SRM_ROOT / "analytics" / "config" / "po_analytics_rules.json"
+    try:
+        with open(path, encoding="utf-8") as f:
+            rules = json.load(f)
+        lv = rules.get("performance_score", {}).get("risk_levels")
+        if isinstance(lv, dict) and lv:
+            _PERFORMANCE_RISK_LEVELS_CACHE = lv
+            return _PERFORMANCE_RISK_LEVELS_CACHE
+    except Exception:
+        pass
+    _PERFORMANCE_RISK_LEVELS_CACHE = {
+        "LOW": {"min": 0, "max": 18},
+        "MEDIUM": {"min": 18, "max": 26},
+        "HIGH": {"min": 26, "max": 32},
+        "CRITICAL": {"min": 32, "max": 100.001},
+    }
+    return _PERFORMANCE_RISK_LEVELS_CACHE
 
 
 def _get_overall_risk_levels() -> dict[str, dict[str, float]]:
@@ -120,17 +179,13 @@ COUNTRY_BOUNDS = {
     "SWEDEN": {"minlat": 55, "maxlat": 70, "minlon": 10, "maxlon": 25},
 }
 
-NEGATIVE_NEWS_KEYWORDS = frozenset({
-    "crisis", "disruption", "shortage", "sanctions", "conflict", "war",
-    "strike", "flood", "typhoon", "earthquake", "tsunami", "pandemic",
-    "shutdown", "collapse", "tariff", "embargo", "recall", "delay",
-    "port closure", "factory fire", "blackout", "coup",
-})
-
+# Finnhub headlines: keyword scan (not transformer sentiment).
 NEGATIVE_COMPANY_KEYWORDS = frozenset({
     "lawsuit", "investigation", "recall", "downgrade", "loss", "debt",
     "default", "bankruptcy", "layoff", "decline", "miss", "warning",
     "fraud", "scandal", "fine", "penalty", "restructuring", "shutdown",
+    "insolvency", "litigation", "probe", "sec investigation", "write-down",
+    "going concern", "breach", "covenant",
 })
 
 
@@ -139,6 +194,21 @@ def _risk_level(score: float, levels: dict) -> str:
         if bounds["min"] <= score < bounds["max"]:
             return name
     return "CRITICAL"
+
+
+def _live_overall_pillar_weights() -> dict[str, float]:
+    """Aligned with analytics/config/po_analytics_rules.json → overall_risk.weights."""
+    path = _SRM_ROOT / "analytics" / "config" / "po_analytics_rules.json"
+    try:
+        with open(path, encoding="utf-8") as f:
+            rules = json.load(f)
+        w = rules.get("overall_risk", {}).get("weights") or {}
+        out = {k: float(w[k]) for k in ("performance", "financial", "geopolitical", "dependency") if k in w}
+        if len(out) == 4:
+            return out
+    except Exception:
+        pass
+    return {"performance": 0.30, "financial": 0.25, "geopolitical": 0.20, "dependency": 0.25}
 
 
 class RiskEngine:
@@ -461,12 +531,16 @@ class RiskEngine:
             if not isinstance(articles, list):
                 logger.warning("FINNHUB: unexpected response type for %s: %s", ticker, type(articles).__name__)
                 return None
-            neg = sum(1 for a in articles if any(kw in a.get("headline", "").lower() for kw in NEGATIVE_COMPANY_KEYWORDS))
+            neg = sum(
+                1 for a in articles
+                if any(kw in (a.get("headline", "") + " " + a.get("summary", "")).lower() for kw in NEGATIVE_COMPANY_KEYWORDS)
+            )
             logger.debug("FINNHUB: %s → %d articles, %d negative", ticker, len(articles), neg)
+            vol_signal = min(14.0, math.sqrt(float(len(articles))) * 1.8) if articles else 0.0
             return {
                 "total_articles": len(articles),
                 "negative_articles": neg,
-                "news_sentiment_risk": min(100.0, neg * 15) if articles else None,
+                "news_sentiment_risk": min(100.0, neg * 22 + vol_signal) if articles else None,
                 "sample_headlines": [a.get("headline", "")[:120] for a in articles[:5]],
             }
         except Exception as e:
@@ -535,10 +609,8 @@ class RiskEngine:
             "disaster_alert_risk": disasters["score"],
             "news_sentiment_risk": news["score"],
         }
-        w = {"weather_severity_risk": 0.20, "earthquake_risk": 0.20,
-             "disaster_alert_risk": 0.25, "news_sentiment_risk": 0.35}
-        levels = {"LOW": {"min": 0, "max": 15}, "MEDIUM": {"min": 15, "max": 35},
-                  "HIGH": {"min": 35, "max": 55}, "CRITICAL": {"min": 55, "max": 100.001}}
+        w = dict(_GEO_COMPONENT_WEIGHTS)
+        levels = dict(_GEO_RISK_LEVELS)
 
         composite = round(sum(components[k] * w[k] for k in w), 2)
         logger.info("GEO [%s] components=%s → score=%.2f, level=%s",
@@ -555,8 +627,9 @@ class RiskEngine:
                 "recent_earthquakes": earthquakes["detail"],
                 "active_disasters": disasters["detail"],
                 "supply_chain_news": news["detail"],
+                "war_conflict_news": news["detail"],
             },
-            "data_sources": ["open-meteo", "usgs", "gdacs", "google-news-rss"],
+            "data_sources": ["open-meteo", "usgs", "gdacs", "google-news-rss-war-scan"],
             "fetched_at": datetime.now(timezone.utc).isoformat(),
         }
 
@@ -593,7 +666,9 @@ class RiskEngine:
                 w = wind[i] if i < len(wind) and wind[i] else 0
                 if w > 80: sev += 15
                 elif w > 50: sev += 8
-            score = min(100, (sev / (7 * 55)) * 100)
+            live = min(100, (sev / (7 * 55)) * 100)
+            base = _climate_baseline_risk(coords[0])
+            score = min(100.0, live * 0.68 + base * 0.32)
             logger.debug("WEATHER [%s] raw_severity=%.1f/385, codes=%s, precip=%s, wind=%s → score=%.2f",
                           country, sev, codes, precip, wind, score)
             return {"score": round(score, 2), "detail": {
@@ -623,10 +698,11 @@ class RiskEngine:
             r.raise_for_status()
             features = r.json().get("features", [])
             sev = sum(max(0, (f["properties"]["mag"] - 3) * 15) for f in features if f["properties"].get("mag"))
+            damped = min(100.0, sev * 0.55)
             quakes = [{"title": f["properties"]["title"], "magnitude": f["properties"]["mag"]} for f in features[:10]]
             logger.debug("EARTHQUAKE [%s] %d events (mag>=4), severity_sum=%.1f → score=%.2f",
-                          country, len(features), sev, min(100, sev))
-            return {"score": round(min(100, sev), 2), "detail": quakes}
+                          country, len(features), sev, damped)
+            return {"score": round(damped, 2), "detail": quakes}
         except Exception as e:
             logger.warning("EARTHQUAKE [%s] fetch failed: %s", country, e)
             return {"score": 0, "detail": [{"error": str(e)}]}
@@ -637,8 +713,13 @@ class RiskEngine:
         try:
             logger.debug("GDACS: fetching RSS feed for country=%s", country)
             feed = feedparser.parse("https://www.gdacs.org/xml/rss.xml")
-            cl = country.lower()
-            relevant = [e for e in feed.entries if cl in (e.get("title", "") + " " + e.get("summary", "")).lower()]
+            relevant = [
+                e for e in feed.entries
+                if _gdacs_text_matches_country(
+                    (e.get("title", "") + " " + e.get("summary", "")),
+                    country,
+                )
+            ]
             alerts = [{"title": e.get("title", ""), "summary": e.get("summary", "")[:200]} for e in relevant[:5]]
             logger.debug("GDACS [%s] %d total entries, %d matched country → score=%.2f",
                           country, len(feed.entries), len(relevant), min(100, len(relevant) * 25))
@@ -651,16 +732,44 @@ class RiskEngine:
         if not feedparser:
             return {"score": 0, "detail": []}
         try:
-            query = f"{country} supply chain risk"
-            url = f"https://news.google.com/rss/search?q={quote(query)}&hl=en-US&gl=US&ceid=US:en"
-            logger.debug("GEO_NEWS: fetching Google News RSS for query='%s'", query)
-            feed = feedparser.parse(url)
-            articles = feed.entries[:15]
-            neg = sum(1 for a in articles if any(kw in a.get("title", "").lower() for kw in NEGATIVE_NEWS_KEYWORDS))
+            def _rss(q: str) -> list:
+                url = f"https://news.google.com/rss/search?q={quote(q)}&hl=en-US&gl=US&ceid=US:en"
+                feed = feedparser.parse(url)
+                return list(feed.entries or [])
+
+            queries = (
+                f"{country} (war OR conflict OR military OR invasion OR sanctions)",
+                f"{country} (border OR export ban OR geopolitical OR NATO OR missile)",
+            )
+            seen: set[str] = set()
+            articles: list = []
+            for q in queries:
+                logger.debug("GEO_NEWS: fetching Google News RSS for query='%s'", q)
+                for e in _rss(q)[:25]:
+                    t = (e.get("title") or "").strip()
+                    if not t or t in seen:
+                        continue
+                    seen.add(t)
+                    articles.append(e)
+                if len(articles) >= 16:
+                    break
+            articles = articles[:18]
+
+            def _blob(a) -> str:
+                return ((a.get("title") or "") + " " + (a.get("summary") or "")).lower()
+
+            war_hits = sum(1 for a in articles if any(kw in _blob(a) for kw in WAR_CONFLICT_KEYWORDS))
+            sec_hits = sum(
+                1 for a in articles
+                if any(kw in _blob(a) for kw in GEO_NEGATIVE_KEYWORDS)
+                and not any(kw in _blob(a) for kw in WAR_CONFLICT_KEYWORDS)
+            )
+            raw = war_hits * 14.0 + sec_hits * 5.0
+            score = 0.0 if not articles else min(100.0, raw)
             news = [{"title": a.get("title", ""), "source": a.get("source", {}).get("title", "")} for a in articles[:5]]
-            logger.debug("GEO_NEWS [%s] %d articles fetched, %d negative → score=%.2f",
-                          country, len(articles), neg, min(100, neg * 20))
-            return {"score": round(min(100, neg * 20), 2), "detail": news}
+            logger.debug("GEO_NEWS [%s] %d articles, war=%d sec=%d → score=%.2f",
+                          country, len(articles), war_hits, sec_hits, score)
+            return {"score": round(score, 2), "detail": news}
         except Exception as e:
             logger.warning("GEO_NEWS [%s] fetch failed: %s", country, e)
             return {"score": 0, "detail": [{"error": str(e)}]}
@@ -689,10 +798,10 @@ class RiskEngine:
         logger.info("PERF [%s] raw metrics: %d POs, delay=%.2fd, quality=%.2f, fill=%.2f%%, rej=%.2f%%",
                      supplier_id, len(sup_po), avg_delay, avg_quality, avg_fill, avg_rej)
 
-        delivery_risk = min(100, max(0, max(avg_delay, 0) * 6 + max(-avg_delay, 0) * 1.0))
+        delivery_risk = min(100, max(0, max(avg_delay, 0) * 9.0 + max(-avg_delay, 0) * 1.0))
         quality_risk = min(100, max(0, (89 - avg_quality) * 20))
         fill_rate_risk = min(100, max(0, (89 - avg_fill) * 20))
-        rejection_risk = min(100, max(0, (avg_rej - 10) * 18))
+        rejection_risk = min(100, max(0, (avg_rej - 10) * 20))
 
         components = {
             "delivery_risk": round(delivery_risk, 2),
@@ -700,10 +809,9 @@ class RiskEngine:
             "fill_rate_risk": round(fill_rate_risk, 2),
             "rejection_risk": round(rejection_risk, 2),
         }
-        w = {"delivery_risk": 0.30, "quality_risk": 0.35, "fill_rate_risk": 0.20, "rejection_risk": 0.15}
+        w = {"delivery_risk": 0.38, "quality_risk": 0.30, "fill_rate_risk": 0.17, "rejection_risk": 0.15}
         composite = round(sum(components[k] * w[k] for k in w), 2)
-        levels = {"LOW": {"min": 0, "max": 20}, "MEDIUM": {"min": 20, "max": 30},
-                  "HIGH": {"min": 30, "max": 40}, "CRITICAL": {"min": 40, "max": 100.001}}
+        levels = _get_performance_risk_levels()
 
         logger.info("PERF [%s] scores: delivery=%.1f, quality=%.1f, fill=%.1f, rejection=%.1f → composite=%.2f (%s)",
                      supplier_id, delivery_risk, quality_risk, fill_rate_risk, rejection_risk,
@@ -745,11 +853,13 @@ class RiskEngine:
                       supplier_id, sup_spend, total_spend, spend_share, spend_conc)
 
         mat_col = "material_code"
+        ss_scale = float(self.proxy_cfg.get("single_source_scale", 11))
+        geo_scale = float(self.proxy_cfg.get("geographic_concentration_scale", 3.4))
         mat_sup_counts = po.groupby(mat_col)["supplier_id"].nunique()
         materials = sup_po[mat_col].unique()
         if len(materials) > 0:
             alt_counts = [mat_sup_counts.get(m, 1) for m in materials]
-            mat_single = min(100, max(0, (12 - np.mean(alt_counts)) * 8))
+            mat_single = min(100, max(0, (12 - np.mean(alt_counts)) * ss_scale))
         else:
             mat_single = 0
 
@@ -757,7 +867,7 @@ class RiskEngine:
         country_spend = merged_country.groupby("country")["po_value"].sum()
         c = info["country"]
         c_share = (country_spend.get(c, 0) / total_spend * 100) if total_spend > 0 else 0
-        geo_conc = min(100, c_share * 2.5)
+        geo_conc = min(100, c_share * geo_scale)
 
         sup_po_copy = sup_po.copy()
         sup_po_copy["po_date"] = pd.to_datetime(sup_po_copy["po_date"], errors="coerce")
@@ -782,10 +892,15 @@ class RiskEngine:
             "spend_volatility_risk": round(spend_vol, 2),
             "lead_time_risk": round(lt_risk, 2),
         }
-        w = {"spend_concentration_risk": 0.30, "material_single_source_risk": 0.25,
-             "geographic_concentration_risk": 0.20, "spend_volatility_risk": 0.15, "lead_time_risk": 0.10}
-        levels = {"LOW": {"min": 0, "max": 20}, "MEDIUM": {"min": 20, "max": 32},
-                  "HIGH": {"min": 32, "max": 42}, "CRITICAL": {"min": 42, "max": 100.001}}
+        dw = self.proxy_cfg.get("dependency_risk_weights") or {}
+        w = {
+            "spend_concentration_risk": float(dw.get("spend_concentration_risk", 0.20)),
+            "material_single_source_risk": float(dw.get("material_single_source_risk", 0.32)),
+            "geographic_concentration_risk": float(dw.get("geographic_concentration_risk", 0.30)),
+            "spend_volatility_risk": float(dw.get("spend_volatility_risk", 0.10)),
+            "lead_time_risk": float(dw.get("lead_time_risk", 0.08)),
+        }
+        levels = _get_dependency_risk_levels()
         composite = round(sum(components[k] * w[k] for k in w), 2)
 
         logger.info("DEP [%s] raw: spend_share=%.2f%%, materials=%d, lt=%.1fd, cv=%.3f",
@@ -818,7 +933,7 @@ class RiskEngine:
         dep = self.get_dependency_risk(supplier_id)
 
         scores = {}
-        w = {"performance": 0.32, "financial": 0.26, "geopolitical": 0.20, "dependency": 0.22}
+        w = _live_overall_pillar_weights()
 
         for key, result, score_key in [
             ("performance", perf, "performance_risk_score"),

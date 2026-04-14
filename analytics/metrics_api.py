@@ -13,11 +13,100 @@ from typing import Any
 
 from analytics import rag_store, srm_store
 
+_risk_engine_by_root: dict[str, Any] = {}
+
+
+def _get_risk_engine(srm_root: Path) -> Any:
+    """Lazy singleton RiskEngine per srm_root (heavy CSV load)."""
+    from analytics.risk_api import RiskEngine
+
+    key = str(srm_root.resolve())
+    if key not in _risk_engine_by_root:
+        _risk_engine_by_root[key] = RiskEngine(srm_root)
+    return _risk_engine_by_root[key]
+
+
+def _po_operational_monthly_trend(srm_root: Path, *, limit_months: int = 24) -> dict[str, Any]:
+    """
+    Monthly rollups from Processed_data/po_data.csv (Excel export equivalent).
+    Bucket = calendar month of arrival_date; requires arrival for delay/quality context.
+    """
+    import pandas as pd
+
+    po_path = srm_root / "Processed_data" / "po_data.csv"
+    if not po_path.exists():
+        return {"points": [], "source_file": str(po_path), "note": "po_data.csv missing"}
+
+    po = pd.read_csv(po_path)
+    if po.empty:
+        return {"points": [], "note": "empty po_data"}
+
+    po["arrival_date"] = pd.to_datetime(po["arrival_date"], errors="coerce")
+    po["po_due_date"] = pd.to_datetime(po["po_due_date"], errors="coerce")
+    po = po[po["arrival_date"].notna()].copy()
+    if po.empty:
+        return {"points": [], "note": "no rows with arrival_date"}
+
+    po["delivery_delay_days"] = (po["arrival_date"] - po["po_due_date"]).dt.days
+    pq = pd.to_numeric(po["po_quantity"], errors="coerce")
+    sq = pd.to_numeric(po["shipped_quantity"], errors="coerce")
+    rj = pd.to_numeric(po["rm_rejected"], errors="coerce")
+    po["fill_rate_pct"] = (sq / pq.replace(0, pd.NA)) * 100.0
+    po["rejection_rate_pct"] = (rj / sq.replace(0, pd.NA)) * 100.0
+    po["quality_score"] = pd.to_numeric(po.get("quality_score"), errors="coerce")
+
+    po["month"] = po["arrival_date"].dt.to_period("M")
+    g = (
+        po.groupby("month", as_index=False)
+        .agg(
+            avg_delivery_delay_days=("delivery_delay_days", "mean"),
+            avg_quality_score=("quality_score", "mean"),
+            avg_fill_rate_pct=("fill_rate_pct", "mean"),
+            avg_rejection_rate_pct=("rejection_rate_pct", "mean"),
+            po_line_count=("supplier_id", "count"),
+        )
+        .sort_values("month")
+    )
+    cap = max(1, min(int(limit_months), 120))
+    if len(g) > cap:
+        g = g.tail(cap)
+
+    points: list[dict[str, Any]] = []
+    for _, row in g.iterrows():
+        m = row["month"]
+        period = f"{m.year}-{m.month:02d}" if hasattr(m, "year") else str(m)
+        points.append(
+            {
+                "period": period,
+                "avg_delivery_delay_days": round(float(row["avg_delivery_delay_days"]), 3)
+                if pd.notna(row["avg_delivery_delay_days"])
+                else None,
+                "avg_quality_score": round(float(row["avg_quality_score"]), 3)
+                if pd.notna(row["avg_quality_score"])
+                else None,
+                "avg_fill_rate_pct": round(float(row["avg_fill_rate_pct"]), 3)
+                if pd.notna(row["avg_fill_rate_pct"])
+                else None,
+                "avg_rejection_rate_pct": round(float(row["avg_rejection_rate_pct"]), 3)
+                if pd.notna(row["avg_rejection_rate_pct"])
+                else None,
+                "po_line_count": int(row["po_line_count"]),
+            }
+        )
+
+    return {
+        "points": points,
+        "source_file": str(po_path),
+        "bucket": "calendar_month_of_arrival_date",
+    }
+
+
 ALLOWED_QUERIES = frozenset({
     "store_health",
     "portfolio_summary",
     "alert_statistics",
     "snapshot_portfolio_trend",
+    "po_operational_monthly_trend",
     "snapshot_daily_trend",
     "supplier_snapshot_series",
     "supplier_risk_trend",
@@ -28,6 +117,7 @@ ALLOWED_QUERIES = frozenset({
     "critical_supplier_list",
     "multi_pillar_critical",
     "alternate_count_for_critical",
+    "ranked_alternates_for_supplier",
     "spend_at_risk",
     "supplier_trend_movers",
     "risk_scores_export",
@@ -143,6 +233,10 @@ def run_query(
     if name == "snapshot_portfolio_trend":
         lim = int(params.get("limit_points") or 90)
         return {"points": srm_store.snapshot_portfolio_trend(srm_root, limit_points=lim)}
+
+    if name == "po_operational_monthly_trend":
+        lim = int(params.get("limit_months") or 24)
+        return _po_operational_monthly_trend(srm_root, limit_months=lim)
 
     if name == "snapshot_daily_trend":
         lim = int(params.get("limit_days") or 365)
@@ -377,6 +471,71 @@ def run_query(
             if str(r.get("overall_risk_level") or "").upper() == "CRITICAL"
         ]
         return {"critical_supplier_count": len(critical_ids), "supplier_ids": critical_ids[:20]}
+
+    if name == "ranked_alternates_for_supplier":
+        from analytics import alternate_engine, alternate_ranking
+
+        sid = str(params.get("supplier_id") or "").strip()
+        if not sid:
+            raise ValueError("supplier_id is required for ranked_alternates_for_supplier")
+        lim = max(1, min(int(params.get("limit") or 20), 50))
+        mc = params.get("material_code")
+        mc = str(mc).strip() if mc else None
+        fp = params.get("full_pipeline", True)
+        if isinstance(fp, str):
+            fp = fp.strip().lower() in ("1", "true", "yes")
+        engine = _get_risk_engine(srm_root)
+        ov = get_overview()
+        by_id = {str(r.get("supplier_id")): r for r in (ov.get("suppliers") or [])}
+        if fp:
+            out = alternate_engine.evaluate_alternates_full_pipeline(
+                engine,
+                srm_root,
+                sid,
+                material_code=mc,
+                limit=lim,
+                overview_by_id=by_id,
+            )
+        else:
+            raw = engine.get_alternate_suppliers(sid, material_code=mc, limit=min(lim, 200))
+            alts = raw.get("alternates") or []
+            focal_row = by_id.get(sid)
+            pref = srm_store.preferred_alternate_ids_for_focal(srm_root, sid, limit=80)
+            ranked = alternate_ranking.rank_alternates(
+                srm_root,
+                sid,
+                focal_row,
+                list(alts),
+                by_id,
+                user_preferred_alternate_ids=pref,
+            )
+            out = {
+                "focal_supplier_id": sid,
+                "alternates": ranked[:lim],
+                "ranking": {"enabled": True, "mode": "legacy_ranked"},
+            }
+        alts = out.get("alternates") or []
+        slim: list[dict[str, Any]] = []
+        for a in alts[:lim]:
+            aid = str(a.get("supplier_id") or "")
+            lr = a.get("live_risk") if isinstance(a.get("live_risk"), dict) else {}
+            slim.append({
+                "supplier_id": aid,
+                "supplier_name": a.get("supplier_name") or (by_id.get(aid) or {}).get("supplier_name"),
+                "shared_material_count": a.get("shared_material_count"),
+                "rank_index": a.get("rank_index"),
+                "rank_score": a.get("rank_score"),
+                "pipeline_final_score": a.get("pipeline_final_score"),
+                "batch_overall_risk_score": a.get("batch_overall_risk_score"),
+                "live_overall_risk_score": lr.get("overall_risk_score") if lr else None,
+            })
+        mode = (out.get("ranking") or {}).get("mode", "full_pipeline")
+        return {
+            "focal_supplier_id": sid,
+            "ranking_mode": mode,
+            "alternate_count": len(slim),
+            "alternates": slim,
+        }
 
     if name == "spend_at_risk":
         ov = get_overview()

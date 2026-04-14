@@ -23,7 +23,7 @@ from typing import Any, TypedDict
 
 from langgraph.graph import END, StateGraph
 
-from analytics import azure_llm, metrics_api
+from analytics import azure_llm, metrics_api, rag_store, srm_store
 from analytics.nl_analytics import route_rules, route_llm, _format_summary
 
 logger = logging.getLogger(__name__)
@@ -74,12 +74,27 @@ def classify_node(state: ChatState) -> ChatState:
         return {**state, "route": "structured", "query": q, "params": params, "source": "rules"}
 
     use_llm = state.get("use_llm_fallback", True)
-    if use_llm:
+    lower = text.lower()
+    # Do not let the LLM router turn narrative "summarize themes / portfolio …" into top_risk_suppliers etc.
+    skip_llm_router = ("summarize" in lower or "summarise" in lower) and any(
+        w in lower
+        for w in (
+            "theme",
+            "themes",
+            "narrative",
+            "portfolio",
+            "concentration",
+            "obvious",
+            "executive",
+            "qualitative",
+            "overview",
+            "story",
+        )
+    )
+    if use_llm and not skip_llm_router:
         q, params = route_llm(text)
         if q:
             return {**state, "route": "structured", "query": q, "params": params, "source": "llm"}
-
-    lower = text.lower()
 
     import re as _re
     meth_patterns = (
@@ -101,6 +116,10 @@ def classify_node(state: ChatState) -> ChatState:
     if is_methodology:
         return {**state, "route": "methodology", "source": "methodology"}
 
+    # With LLM fallback off, only keyword rules + methodology (above) are allowed — no free-form general chat.
+    if not use_llm:
+        return {**state, "route": "error", "error": "no_matching_query", "source": "none"}
+
     return {**state, "route": "general", "source": "llm_general"}
 
 
@@ -119,6 +138,14 @@ def structured_query_node(state: ChatState) -> ChatState:
             q, params, srm_root=srm_root, get_overview=get_overview or (lambda: {}),
         )
         summary = _format_summary(q, result)
+        if q == "alternate_count_for_critical":
+            nar = azure_llm.assistant_alternate_critical_narrative(
+                user_message=str(state.get("message") or ""),
+                critical_count=int(result.get("critical_supplier_count") or 0),
+                supplier_ids=[str(x) for x in (result.get("supplier_ids") or [])],
+            )
+            if nar:
+                summary = f"{nar}\n\n{summary}"
         return {**state, "result": result, "summary_text": summary}
     except Exception as e:
         logger.exception("Structured query failed: %s", q)
@@ -126,14 +153,34 @@ def structured_query_node(state: ChatState) -> ChatState:
 
 
 def methodology_node(state: ChatState) -> ChatState:
-    """Answer methodology questions using the LLM + RAG."""
+    """Answer methodology questions using the LLM + optional RAG chunks."""
     text = state.get("message") or ""
     if not azure_llm.llm_configured():
         return {**state, "error": "Azure OpenAI not configured for methodology Q&A"}
     try:
         srm_root = Path(state.get("srm_root") or ".")
         meth_blob = _load_methodology_blob(srm_root)
-        answer_data = azure_llm.methodology_qa_agent(text, meth_blob)
+        rag_meth: str | None = None
+        if azure_llm.embeddings_configured() and rag_store.rag_chunk_count(srm_root) > 0:
+            try:
+                qemb = azure_llm.embed_texts([text[:1200]], batch_size=1)[0]
+                hits = rag_store.rag_search(
+                    srm_root,
+                    qemb,
+                    top_k=8,
+                    sources=["methodology", "knowledge"],
+                    min_cosine_similarity=0.18,
+                )
+                parts = [((h.get("body") or "")[:4500]) for h in hits[:8] if h.get("body")]
+                rag_meth = "\n\n---\n\n".join(parts) if parts else None
+            except Exception:
+                logger.exception("methodology RAG retrieve failed")
+                rag_meth = None
+        answer_data = azure_llm.methodology_qa_agent(
+            text,
+            meth_blob,
+            rag_methodology_chunks=rag_meth,
+        )
         return {**state, "summary_text": answer_data.get("answer", "No answer.")}
     except Exception as e:
         logger.exception("Methodology QA failed")
@@ -144,6 +191,7 @@ def general_llm_node(state: ChatState) -> ChatState:
     """Answer free-form questions using portfolio context + LLM."""
     text = state.get("message") or ""
     get_overview = state.get("get_overview")
+    srm_root = Path(state.get("srm_root") or ".")
 
     if not azure_llm.llm_configured():
         return {
@@ -151,21 +199,24 @@ def general_llm_node(state: ChatState) -> ChatState:
             "error": "Azure OpenAI not configured. Free-form answers require LLM.",
         }
 
-    context = _build_portfolio_context(get_overview)
+    context = _build_portfolio_context(get_overview, srm_root)
     system = (
         "You are a supply-chain risk analytics assistant. Answer the user's question using ONLY the portfolio "
-        "data below. Be specific, cite supplier IDs and scores. If the data doesn't contain the answer, say so.\n\n"
-        f"--- PORTFOLIO DATA ---\n{context}\n--- END ---"
+        "and alert context below. Be specific, cite supplier IDs and scores. If the data doesn't contain the answer, say so.\n\n"
+        f"--- CONTEXT ---\n{context}\n--- END ---"
     )
     try:
-        answer = azure_llm.chat_completion(system, text[:3000])
+        answer = azure_llm.chat_completion(system, text[:4000])
         return {**state, "summary_text": answer}
     except Exception as e:
         logger.exception("General LLM answer failed")
         return {**state, "error": f"LLM error: {e}"}
 
 
-def _build_portfolio_context(get_overview: Callable[[], dict[str, Any]] | None) -> str:
+def _build_portfolio_context(
+    get_overview: Callable[[], dict[str, Any]] | None,
+    srm_root: Path | None,
+) -> str:
     if not get_overview:
         return "(no overview data)"
     try:
@@ -180,6 +231,7 @@ def _build_portfolio_context(get_overview: Callable[[], dict[str, Any]] | None) 
     levels: dict[str, int] = {"LOW": 0, "MEDIUM": 0, "HIGH": 0, "CRITICAL": 0}
     score_sum, score_n = 0.0, 0
     top: list[tuple[float, str, str]] = []
+    critical_rows: list[tuple[str, str, float | None]] = []
 
     for r in rows:
         lv = str(r.get("overall_risk_level") or "").upper()
@@ -195,16 +247,29 @@ def _build_portfolio_context(get_overview: Callable[[], dict[str, Any]] | None) 
                     top.append((fv, str(r.get("supplier_id", "")), str(r.get("supplier_name", ""))))
             except (TypeError, ValueError):
                 pass
+        if lv == "CRITICAL":
+            sid = str(r.get("supplier_id", ""))
+            try:
+                osv = float(s) if s is not None else None
+            except (TypeError, ValueError):
+                osv = None
+            critical_rows.append((sid, str(r.get("supplier_name", "")), osv))
 
     avg = round(score_sum / score_n, 2) if score_n else None
     top.sort(key=lambda x: -x[0])
+    critical_rows.sort(key=lambda x: -(x[2] or 0))
 
     lines = [
-        f"Portfolio: {n} suppliers. Avg risk: {avg}. Levels: {levels}.",
-        "Top 10 riskiest:",
+        f"Portfolio: {n} suppliers. Avg overall risk: {avg}. Level counts: {levels}.",
+        "Highest overall risk (top 15):",
     ]
-    for sc, sid, nm in top[:10]:
-        lines.append(f"  {sid} ({nm}): {sc}")
+    for sc, sid, nm in top[:15]:
+        lines.append(f"  {sid} ({nm}): overall={sc}")
+
+    if critical_rows:
+        lines.append(f"CRITICAL overall level ({len(critical_rows)} suppliers):")
+        for sid, nm, sc in critical_rows[:40]:
+            lines.append(f"  {sid} ({nm}): overall={sc}")
 
     pillar_keys = {
         "operational": "performance_risk_score",
@@ -224,7 +289,23 @@ def _build_portfolio_context(get_overview: Callable[[], dict[str, Any]] | None) 
                 except (TypeError, ValueError):
                     pass
         if vals:
-            lines.append(f"  {label} avg: {round(sum(vals)/len(vals), 2)}")
+            lines.append(f"{label} pillar avg: {round(sum(vals)/len(vals), 2)}")
+
+    if srm_root:
+        try:
+            alerts = srm_store.list_alerts(
+                srm_root,
+                status="open",
+                limit=200,
+                severities=["critical"],
+                exclude_alert_types=["MANUAL"],
+            )
+            lines.append(
+                "Open CRITICAL AUTO alerts (supplier_id): "
+                + ", ".join(str(a.get("supplier_id") or "") for a in alerts if a.get("supplier_id"))[:3500]
+            )
+        except Exception:
+            logger.debug("chat: list_alerts failed", exc_info=True)
 
     return "\n".join(lines)
 
@@ -254,6 +335,7 @@ def build_chat_graph() -> StateGraph:
             "structured": "structured",
             "methodology": "methodology",
             "general": "general",
+            END: END,
         },
     )
     g.add_edge("structured", END)
@@ -309,27 +391,32 @@ def run_chat(
 # ---------------------------------------------------------------------------
 
 _SYNTH_SYSTEM_ALTERNATES = """\
-You are a senior supply-chain risk strategist advising a Fortune-500 CPO.
-Given a focal supplier and its ranked alternates with risk scores, produce a
+You are a senior business strategist and Chief Procurement Advisor (Fortune-500 CPO office).
+Given a focal supplier and its ranked alternates (batch + live risk where provided), produce a
 JSON response with this exact structure:
 
 {
-  "overview": "<2-3 sentence executive summary of the sourcing risk and top recommendation>",
+  "overview": "<2-3 sentence executive summary of sourcing risk, open alerts context if any, and top recommendation>",
   "alternates": {
     "<supplier_id>": {
       "recommendation": "<1-2 sentence actionable recommendation>",
-      "business_impact": "<1-2 sentence quantified impact: risk reduction, continuity, cost>",
+      "business_impact": "<1-2 sentence: continuity, revenue/cost exposure, risk delta vs focal>",
+      "production_impact": "<1-2 sentence: what changes on the shop floor / lead time / SKU continuity if this alternate is qualified>",
       "suggested_actions": ["<action 1>", "<action 2>", "<action 3>"],
-      "confidence_rationale": "<why this confidence score>"
+      "confidence_0_100": <integer 0-100 based on rank score, shared materials, live vs batch agreement>,
+      "confidence_rationale": "<one sentence: why this confidence level>"
     }
   }
 }
 
 Rules:
-- Use ONLY facts from the provided JSON. Never invent supplier IDs, scores, or data.
-- Quantify risk deltas (e.g. "reduces overall risk by 12.3 pts").
-- Actions must be concrete and time-bound (e.g. "Schedule on-site audit within 30 days").
-- Keep each field concise but actionable.
+- Use ONLY facts from the provided JSON. Never invent supplier IDs, scores, or countries.
+- If focal_alerts is non-empty, reference severity and titles briefly in overview only — do not invent alert text.
+- Quantify risk deltas when scores are present (e.g. "reduces overall risk by ~12 pts").
+- production_impact must stay operational (output, lead time, qualification effort) — not financial advice.
+- confidence_0_100: higher when more shared materials, lower alternate overall risk vs focal, and live/batch scores align.
+- Actions must be concrete and time-bound (e.g. "Pilot lot within 30 days").
+- Keep each text field concise.
 """
 
 _SYNTH_SYSTEM_RISK = """\
@@ -350,32 +437,70 @@ Rules:
 """
 
 
+def _confidence_0_100_alt(
+    focal_score: Any,
+    a: dict[str, Any],
+) -> int:
+    """Heuristic 0–100 from rank blend, shared materials, risk delta."""
+    try:
+        fs = float(focal_score) if focal_score is not None else 50.0
+    except (TypeError, ValueError):
+        fs = 50.0
+    rank = float(a.get("pipeline_final_score") or a.get("rank_score") or 0.0)
+    shared = int(a.get("shared_material_count") or 0)
+    live = (a.get("live_risk") or {}) if isinstance(a.get("live_risk"), dict) else {}
+    try:
+        alt_ov = float(live.get("overall_risk_score")) if live.get("overall_risk_score") is not None else None
+    except (TypeError, ValueError):
+        alt_ov = None
+    if alt_ov is None:
+        try:
+            alt_ov = float(a.get("batch_overall_risk_score")) if a.get("batch_overall_risk_score") is not None else None
+        except (TypeError, ValueError):
+            alt_ov = None
+    base = int(round(40 + 55 * min(1.0, max(0.0, rank)) + min(15, shared * 2)))
+    if alt_ov is not None and fs > alt_ov:
+        base = min(100, base + 8)
+    return max(0, min(100, base))
+
+
 def synthesize_alternate_narrative(
     focal_id: str,
     focal_data: dict[str, Any],
     alternates: list[dict[str, Any]],
+    focal_alerts: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Generate rich narratives for alternate suppliers using the LLM synthesizer."""
     if not azure_llm.llm_configured():
-        return _fallback_alternate_narrative(focal_id, focal_data, alternates)
+        return _fallback_alternate_narrative(focal_id, focal_data, alternates, focal_alerts)
 
-    payload = {
+    payload: dict[str, Any] = {
         "focal_supplier_id": focal_id,
         "focal_overall_risk": focal_data.get("overall_risk_score"),
         "focal_risk_level": focal_data.get("overall_risk_level"),
         "focal_country": focal_data.get("country"),
+        "focal_financial_risk_score": focal_data.get("financial_risk_score"),
+        "focal_geopolitical_risk_score": focal_data.get("geopolitical_risk_score"),
+        "focal_alerts": focal_alerts or [],
         "alternates": [],
     }
     for a in alternates[:10]:
         sid = str(a.get("supplier_id") or "")
+        lr = a.get("live_risk") if isinstance(a.get("live_risk"), dict) else {}
+        fin_n = lr.get("financial") if isinstance(lr.get("financial"), dict) else {}
+        geo_n = lr.get("geopolitical") if isinstance(lr.get("geopolitical"), dict) else {}
         payload["alternates"].append({
             "supplier_id": sid,
             "supplier_name": a.get("supplier_name", ""),
-            "confidence": a.get("pipeline_final_score") or a.get("rank_score"),
+            "pipeline_final_score": a.get("pipeline_final_score"),
+            "rank_score": a.get("rank_score"),
             "shared_materials": a.get("shared_material_count"),
             "batch_overall_risk": a.get("batch_overall_risk_score"),
-            "live_overall_risk": (a.get("live_risk") or {}).get("overall_risk_score")
-            if isinstance(a.get("live_risk"), dict) else None,
+            "batch_financial_risk": a.get("financial_risk_score"),
+            "batch_geopolitical_risk": a.get("geopolitical_risk_score"),
+            "live_overall_risk": lr.get("overall_risk_score"),
+            "live_financial_risk": fin_n.get("financial_risk_score"),
+            "live_geopolitical_risk": geo_n.get("geopolitical_risk_score"),
             "country": a.get("country", ""),
         })
 
@@ -395,22 +520,35 @@ def synthesize_alternate_narrative(
         cleaned: dict[str, dict[str, Any]] = {}
         for k, v in alt_narratives.items():
             if isinstance(v, dict):
-                cleaned[str(k)] = {
+                sid_key = str(k)
+                alt_row = next((x for x in alternates if str(x.get("supplier_id")) == sid_key), {})
+                conf_llm = v.get("confidence_0_100")
+                try:
+                    conf_i = int(conf_llm) if conf_llm is not None else _confidence_0_100_alt(
+                        focal_data.get("overall_risk_score"), alt_row,
+                    )
+                except (TypeError, ValueError):
+                    conf_i = _confidence_0_100_alt(focal_data.get("overall_risk_score"), alt_row)
+                conf_i = max(0, min(100, conf_i))
+                cleaned[sid_key] = {
                     "recommendation": str(v.get("recommendation", ""))[:500],
                     "business_impact": str(v.get("business_impact", ""))[:500],
+                    "production_impact": str(v.get("production_impact", ""))[:500],
                     "suggested_actions": [str(a)[:150] for a in (v.get("suggested_actions") or [])[:5]],
+                    "confidence_0_100": conf_i,
                     "confidence_rationale": str(v.get("confidence_rationale", ""))[:300],
                 }
         return {"overview": overview, "alternates": cleaned, "source": "llm_synthesizer"}
     except Exception as e:
         logger.exception("Alternate narrative synthesis failed")
-        return _fallback_alternate_narrative(focal_id, focal_data, alternates)
+        return _fallback_alternate_narrative(focal_id, focal_data, alternates, focal_alerts)
 
 
 def _fallback_alternate_narrative(
     focal_id: str,
     focal_data: dict[str, Any],
     alternates: list[dict[str, Any]],
+    focal_alerts: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Deterministic fallback when LLM is unavailable."""
     focal_score = focal_data.get("overall_risk_score")
@@ -435,17 +573,27 @@ def _fallback_alternate_narrative(
         actions.append("Conduct capacity and quality audit")
         actions.append("Negotiate dual-source framework agreement")
 
+        prod = (
+            f"Qualifying {sid} would add a second source for overlapping materials — expect qualification lead time "
+            f"before production volumes shift."
+        )
+        conf = _confidence_0_100_alt(focal_score, a)
+
         cleaned[sid] = {
             "recommendation": f"Consider {sid} as alternate for {focal_id}. {delta_text}",
             "business_impact": delta_text or "Lower risk alternate can reduce supply disruption exposure.",
+            "production_impact": prod,
             "suggested_actions": actions,
-            "confidence_rationale": f"Based on {shared} shared material(s) and risk score comparison.",
+            "confidence_0_100": conf,
+            "confidence_rationale": f"Based on {shared} shared material(s), pipeline rank, and risk delta vs focal.",
         }
 
     overview = f"Focal supplier {focal_id} is at elevated risk"
     if focal_score is not None:
         overview += f" (score: {focal_score:.1f})"
-    overview += f". {len(cleaned)} alternate(s) identified with shared materials."
+    if focal_alerts:
+        overview += f". {len(focal_alerts)} open critical alert(s) reference this supplier."
+    overview += f" {len(cleaned)} alternate(s) ranked with shared materials and live risk where available."
 
     return {"overview": overview, "alternates": cleaned, "source": "deterministic"}
 

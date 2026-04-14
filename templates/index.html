@@ -535,7 +535,7 @@ function renderLiveData(live) {
   }
 
   if (live.supply_chain_news && live.supply_chain_news.length) {
-    html += '<div class="live-item"><div class="label">Supply Chain News</div><div class="value">';
+    html += '<div class="live-item"><div class="label">War & conflict (news scan)</div><div class="value">';
     live.supply_chain_news.forEach(n => {
       html += `<div style="margin:2px 0">${n.title} <span style="color:var(--muted);font-size:11px">(${n.source})</span></div>`;
     });

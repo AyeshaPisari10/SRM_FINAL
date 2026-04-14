@@ -5,7 +5,7 @@ For each supplier's country, fetches fresh data from:
   1. Open-Meteo — 7-day weather forecast (severe weather disruption risk)
   2. USGS — earthquakes in the last 30 days near the country
   3. GDACS — active global disaster alerts filtered to the country
-  4. Google News RSS — supply-chain news sentiment for the country
+  4. Google News RSS — war / conflict / sanctions headlines for the country (keyword scan)
 
 Each source produces a 0-100 sub-score. Weighted composite = geopolitical risk.
 Results change with every run because ALL data is fetched live.
@@ -14,7 +14,6 @@ Results change with every run because ALL data is fetched live.
 from __future__ import annotations
 
 import logging
-import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -66,6 +65,7 @@ COUNTRY_BOUNDS: dict[str, dict[str, float]] = {
     "SWEDEN":    {"minlat": 55, "maxlat": 70, "minlon": 10,   "maxlon": 25},
 }
 
+# Secondary supply-chain / macro stress (title + summary), lower weight than war hits.
 NEGATIVE_KEYWORDS = frozenset({
     "crisis", "disruption", "shortage", "sanctions", "conflict", "war",
     "strike", "flood", "typhoon", "earthquake", "tsunami", "pandemic",
@@ -73,18 +73,44 @@ NEGATIVE_KEYWORDS = frozenset({
     "port closure", "factory fire", "blackout", "coup",
 })
 
-GEO_WEIGHTS = {
-    "news_sentiment_risk":  0.35,
-    "disaster_alert_risk":  0.25,
-    "earthquake_risk":      0.20,
-    "weather_severity_risk": 0.20,
+# Primary scan for geopolitical news sub-score (war / conflict track).
+WAR_CONFLICT_KEYWORDS = frozenset({
+    "war", "warfare", "warzone", "conflict", "invasion", "invaded", "military",
+    "combat", "troops", "armed forces", "missile", "airstrike", "drone", "bombing",
+    "artillery", "shelling", "offensive", "counteroffensive", "mobilization",
+    "sanctions", "embargo", "border clash", "ceasefire", "truce broken",
+})
+
+# Extra tokens to match GDACS / RSS text when the English country name is absent.
+COUNTRY_SEARCH_ALIASES: dict[str, tuple[str, ...]] = {
+    "CHINA": ("chinese", "beijing", "shanghai", "guangdong", "prc"),
+    "VIETNAM": ("vietnamese", "hanoi", "ho chi minh", "haiphong"),
+    "INDONESIA": ("indonesian", "jakarta", "java", "sumatra"),
+    "TAIWAN": ("taiwanese", "taipei", "formosa", "strait"),
+    "KOREA": ("korean", "seoul", "busan", "pyongyang", "dprk", "south korea", "north korea"),
+    "THAILAND": ("thai", "bangkok"),
+    "INDIA": ("indian", "mumbai", "delhi", "bangalore", "chennai"),
+    "BRAZIL": ("brazilian", "são paulo", "sao paulo", "rio de janeiro"),
+    "JAPAN": ("japanese", "tokyo", "osaka", "nagoya"),
+    "USA": ("united states", "american", "u.s.", "washington", "california"),
+    "UK": ("britain", "british", "united kingdom", "england", "scotland", "london"),
+    "SWEDEN": ("swedish", "stockholm", "gothenburg"),
 }
 
+# Slightly more weight on war/disaster (time-varying) vs static climate baseline.
+GEO_WEIGHTS = {
+    "news_sentiment_risk":  0.40,
+    "disaster_alert_risk":  0.28,
+    "earthquake_risk":      0.14,
+    "weather_severity_risk": 0.18,
+}
+
+# Bands calibrated so cohorts can reach HIGH/CRITICAL as live feeds move; counts change over time.
 GEO_RISK_LEVELS = {
-    "LOW":      {"min": 0,  "max": 15},
-    "MEDIUM":   {"min": 15, "max": 35},
-    "HIGH":     {"min": 35, "max": 55},
-    "CRITICAL": {"min": 55, "max": 100.001},
+    "LOW":      {"min": 0,  "max": 12},
+    "MEDIUM":   {"min": 12, "max": 22},
+    "HIGH":     {"min": 22, "max": 30},
+    "CRITICAL": {"min": 30, "max": 100.001},
 }
 
 
@@ -93,6 +119,37 @@ def _risk_level(score: float, levels: dict[str, dict[str, float]]) -> str:
         if bounds["min"] <= score < bounds["max"]:
             return name
     return "CRITICAL"
+
+
+def _climate_baseline_risk(latitude: float) -> float:
+    """
+    Deterministic ambient climate / seasonal volatility exposure from latitude (0–22).
+    Mid-latitudes and wet tropics typically have more weather-driven disruption than calm weeks show.
+    """
+    al = abs(latitude)
+    if al < 12.0:
+        return 10.0 + al * 0.35
+    if al < 28.0:
+        return 14.0 + (al - 12.0) * 0.28
+    if al < 45.0:
+        return 18.0 + (al - 28.0) * 0.18
+    return min(22.0, 11.0 + (90.0 - al) * 0.22)
+
+
+def _gdacs_text_matches_country(text: str, country: str) -> bool:
+    t = text.lower()
+    cl = country.lower().strip()
+    if not cl:
+        return False
+    if cl in t:
+        return True
+    for alias in COUNTRY_SEARCH_ALIASES.get(country.upper(), ()):
+        if alias in t:
+            return True
+    for word in cl.split():
+        if len(word) > 3 and word in t:
+            return True
+    return False
 
 
 def _fetch_weather_score(country: str) -> tuple[float, dict[str, Any]]:
@@ -152,7 +209,10 @@ def _fetch_weather_score(country: str) -> tuple[float, dict[str, Any]]:
                 severity_total += 8
 
         max_possible = 7 * (25 + 15 + 15)
-        score = min(100.0, (severity_total / max_possible) * 100)
+        live = min(100.0, (severity_total / max_possible) * 100)
+        base = _climate_baseline_risk(coords[0])
+        # Blend forecast stress with geographic climate baseline (no fabricated constants per supplier).
+        score = min(100.0, live * 0.68 + base * 0.32)
 
         return round(score, 2), {
             "forecast_days": len(codes),
@@ -197,7 +257,8 @@ def _fetch_earthquake_score(country: str) -> tuple[float, list[dict]]:
             for f in features
             if f.get("properties", {}).get("mag") is not None
         )
-        score = min(100.0, severity_sum)
+        # Dampen raw seismic sum so the composite does not collapse into earthquake-only signal.
+        score = min(100.0, severity_sum * 0.55)
 
         quakes = [
             {
@@ -222,13 +283,10 @@ def _fetch_disaster_score(country: str) -> tuple[float, list[dict]]:
         return 0.0, [{"error": "feedparser not installed"}]
     try:
         feed = feedparser.parse("https://www.gdacs.org/xml/rss.xml")
-        country_lower = country.lower()
-        country_words = set(country_lower.split())
-
         relevant = []
         for entry in feed.entries:
-            text = (entry.get("title", "") + " " + entry.get("summary", "")).lower()
-            if country_lower in text or any(w in text for w in country_words):
+            blob = entry.get("title", "") + " " + entry.get("summary", "")
+            if _gdacs_text_matches_country(blob, country):
                 relevant.append(entry)
 
         score = min(100.0, len(relevant) * 25)
@@ -249,25 +307,51 @@ def _fetch_disaster_score(country: str) -> tuple[float, list[dict]]:
 
 def _fetch_news_score(country: str) -> tuple[float, list[dict]]:
     """
-    Google News RSS for '{country} supply chain risk'.
-    Count articles with negative sentiment keywords → higher count = higher risk.
+    Google News RSS — war/conflict-focused queries + keyword scan on title and summary.
     """
     if not HAS_FEEDPARSER:
         return 0.0, [{"error": "feedparser not installed"}]
     try:
         from urllib.parse import quote
-        query = f"{country} supply chain risk"
-        url = f"https://news.google.com/rss/search?q={quote(query)}&hl=en-US&gl=US&ceid=US:en"
-        feed = feedparser.parse(url)
-        articles = feed.entries[:15]
 
-        negative_count = 0
+        def _rss(q: str) -> list[Any]:
+            url = f"https://news.google.com/rss/search?q={quote(q)}&hl=en-US&gl=US&ceid=US:en"
+            feed = feedparser.parse(url)
+            return list(feed.entries or [])
+
+        # Primary: conflict / military / sanctions; secondary: broader supply-chain stress.
+        queries = (
+            f"{country} (war OR conflict OR military OR invasion OR sanctions)",
+            f"{country} (border OR export ban OR geopolitical OR NATO OR missile)",
+        )
+        seen: set[str] = set()
+        articles: list[Any] = []
+        for q in queries:
+            for e in _rss(q)[:25]:
+                t = (e.get("title") or "").strip()
+                if not t or t in seen:
+                    continue
+                seen.add(t)
+                articles.append(e)
+            if len(articles) >= 16:
+                break
+        articles = articles[:18]
+
+        def _blob(a: Any) -> str:
+            return ((a.get("title") or "") + " " + (a.get("summary") or "")).lower()
+
+        war_hits = 0
+        secondary_hits = 0
         for a in articles:
-            title = a.get("title", "").lower()
-            if any(kw in title for kw in NEGATIVE_KEYWORDS):
-                negative_count += 1
+            b = _blob(a)
+            if any(kw in b for kw in WAR_CONFLICT_KEYWORDS):
+                war_hits += 1
+            elif any(kw in b for kw in NEGATIVE_KEYWORDS):
+                secondary_hits += 1
 
-        score = min(100.0, negative_count * 20)
+        score = min(100.0, war_hits * 14.0 + secondary_hits * 5.0)
+        if not articles:
+            score = 0.0
 
         news = [
             {
@@ -295,7 +379,7 @@ def calculate_geopolitical_risk(
       - Open-Meteo (weather severity)
       - USGS (earthquakes)
       - GDACS (disaster alerts)
-      - Google News RSS (supply chain news sentiment)
+      - Google News RSS (war / conflict keyword scan)
     """
     country_cache: dict[str, dict[str, Any]] = {}
 

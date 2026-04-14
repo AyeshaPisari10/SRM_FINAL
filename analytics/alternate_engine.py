@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from analytics import alternate_ranking
+from analytics import alternate_ranking, srm_store
 from analytics.risk_api import RiskEngine
 
 logger = logging.getLogger(__name__)
@@ -87,7 +87,10 @@ def evaluate_alternates_full_pipeline(
             continue
         filtered.append(dict(a))
 
-    ranked = alternate_ranking.rank_alternates(srm_root, sid, focal_row, filtered, overview_by_id)
+    preferred = srm_store.preferred_alternate_ids_for_focal(srm_root, sid, limit=80)
+    ranked = alternate_ranking.rank_alternates(
+        srm_root, sid, focal_row, filtered, overview_by_id, user_preferred_alternate_ids=preferred
+    )
 
     live_n = len(ranked) if mode == "ALL" else min(cap, len(ranked))
     head, tail = ranked[:live_n], ranked[live_n:]

@@ -208,7 +208,7 @@ export default function AnalysisTab({
         { key: 'weather_severity_risk', label: 'Weather severity' },
         { key: 'earthquake_risk', label: 'Earthquake risk' },
         { key: 'disaster_alert_risk', label: 'Disaster alert risk' },
-        { key: 'news_sentiment_risk', label: 'News sentiment risk' },
+        { key: 'news_sentiment_risk', label: 'War & conflict (news)' },
       ])
     }
     return null
@@ -289,7 +289,9 @@ export default function AnalysisTab({
         )}
       </div>
 
-      {riskType === 'overall' && <OverallWeightsPanel />}
+      {riskType === 'overall' && (
+        <OverallWeightsPanel methodologyOverall={methodology?.overall as { components?: Array<{ id?: string; weight?: number; label?: string }> } | undefined} />
+      )}
 
       <div className="flex items-center gap-3 flex-wrap bg-white border border-gray-200 rounded-xl p-3 shadow-sm">
         <Select
@@ -512,7 +514,7 @@ const PILLAR_SUB_KPIS: Record<RiskTypeId, SubKpiDef[]> = {
     { key: 'weather_severity_risk', label: 'Weather', compField: 'geo_components', color: '#d97706' },
     { key: 'earthquake_risk', label: 'Earthquake', compField: 'geo_components', color: '#dc2626' },
     { key: 'disaster_alert_risk', label: 'Disasters', compField: 'geo_components', color: '#9333ea' },
-    { key: 'news_sentiment_risk', label: 'News', compField: 'geo_components', color: '#0891b2' },
+    { key: 'news_sentiment_risk', label: 'War', compField: 'geo_components', color: '#0891b2' },
   ],
   dependency: [
     { key: 'spend_concentration_risk', label: 'Spend Conc.', compField: 'dep_components', color: '#dc2626' },

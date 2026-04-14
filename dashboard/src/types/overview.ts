@@ -25,6 +25,16 @@ export interface SupplierRow {
 export interface OverviewMeta {
   overview_generated_at?: string
   refresh_scope?: string
+  /** Count of suppliers for which live financial + geo were applied (when live_fin_geo=1). */
+  live_fin_geo_applied?: number
+  /** Parallel worker pool size for live I/O (when live fin/geo ran). */
+  live_fetch_workers?: number
+  /** Suppliers in live scope for this response. */
+  live_fin_geo_scope_suppliers?: number
+  /** Distinct countries for which geo was fetched once (deduped). */
+  live_geo_country_fetches?: number
+  /** Suppliers without country on file — geo fetched by supplier_id. */
+  live_geo_supplier_fallback_fetches?: number
 }
 
 export interface OverviewSummary {

@@ -108,6 +108,88 @@ def llm_configured() -> bool:
     return c is not None
 
 
+def _safe_chat_completions_create(client: Any, **kwargs: Any) -> Any:
+    """
+    Call Azure OpenAI chat.completions.create with retries for SDK/Pydantic bugs
+    (e.g. TypeError: argument 'by_alias': 'NoneType' object cannot be converted to 'PyBool')
+    seen on some openai+pydantic combinations. Progressively drops optional kwargs.
+    """
+    chain: list[dict[str, Any]] = [dict(kwargs)]
+    drop_rf = {k: v for k, v in kwargs.items() if k != "response_format"}
+    if len(drop_rf) < len(kwargs):
+        chain.append(drop_rf)
+    drop_tools = {k: v for k, v in drop_rf.items() if k not in ("tools", "tool_choice")}
+    if len(drop_tools) < len(drop_rf):
+        chain.append(drop_tools)
+    minimal: dict[str, Any] = {
+        "model": kwargs["model"],
+        "messages": kwargs["messages"],
+    }
+    if "temperature" in kwargs:
+        minimal["temperature"] = kwargs["temperature"]
+    if kwargs.get("stream"):
+        minimal["stream"] = True
+    if minimal not in chain:
+        chain.append(minimal)
+
+    last_err: Exception | None = None
+    for att in chain:
+        try:
+            return client.chat.completions.create(**att)
+        except Exception as e:
+            last_err = e
+            err_s = str(e).lower()
+            if "by_alias" not in err_s and "pydantic" not in err_s:
+                raise
+            logger.warning("chat.completions.create retry after: %s", e)
+            continue
+    if last_err and ("by_alias" in str(last_err).lower() or "pydantic" in str(last_err).lower()):
+        try:
+            return _rest_azure_chat_completions(**chain[-1])
+        except Exception as rest_e:
+            logger.warning("Azure REST fallback failed: %s", rest_e)
+    raise last_err if last_err else RuntimeError("chat.completions.create failed")
+
+
+def _rest_azure_chat_completions(**kwargs: Any) -> Any:
+    """
+    Direct HTTPS call to Azure OpenAI chat completions when the openai SDK fails
+    during request build (known pydantic/by_alias issues on some versions).
+    """
+    import requests
+    from types import SimpleNamespace
+
+    endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT", "").strip().rstrip("/")
+    key = os.environ.get("AZURE_OPENAI_API_KEY", "").strip()
+    if not endpoint or not key:
+        raise RuntimeError("Azure endpoint/key missing for REST fallback")
+    deployment = str(kwargs.get("model") or deployment_name())
+    api_version = os.environ.get("AZURE_OPENAI_API_VERSION", "2024-12-01-preview").strip()
+    url = f"{endpoint}/openai/deployments/{deployment}/chat/completions?api-version={api_version}"
+    body: dict[str, Any] = {"messages": kwargs["messages"]}
+    if "temperature" in kwargs:
+        body["temperature"] = kwargs["temperature"]
+    rf = kwargs.get("response_format")
+    if rf:
+        body["response_format"] = rf
+    if kwargs.get("stream"):
+        raise RuntimeError("REST fallback does not support stream=True")
+    if kwargs.get("tools"):
+        body["tools"] = kwargs["tools"]
+    if kwargs.get("tool_choice"):
+        body["tool_choice"] = kwargs["tool_choice"]
+    r = requests.post(
+        url,
+        headers={"api-key": key, "Content-Type": "application/json"},
+        json=body,
+        timeout=180,
+    )
+    r.raise_for_status()
+    data = r.json()
+    content = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+
 def _parse_json_object(text: str) -> dict[str, Any]:
     text = (text or "").strip()
     try:
@@ -124,14 +206,31 @@ def _chat_json(messages: list[dict[str, Any]], *, temperature: float = 0.35) -> 
     if not client:
         raise RuntimeError(err or "Azure OpenAI not configured")
     deployment = deployment_name()
-    resp = client.chat.completions.create(
+    json_nudge = " Respond with a single JSON object only, no markdown fences or text outside JSON."
+    resp = _safe_chat_completions_create(
+        client,
         model=deployment,
         messages=messages,
         temperature=temperature,
         response_format={"type": "json_object"},
     )
     content = (resp.choices[0].message.content or "").strip()
-    return _parse_json_object(content)
+    try:
+        return _parse_json_object(content)
+    except Exception:
+        adj: list[dict[str, Any]] = list(messages)
+        if adj and adj[-1].get("role") == "user":
+            last = dict(adj[-1])
+            last["content"] = str(last.get("content") or "") + json_nudge
+            adj[-1] = last
+        resp2 = _safe_chat_completions_create(
+            client,
+            model=deployment,
+            messages=adj,
+            temperature=temperature,
+        )
+        content2 = (resp2.choices[0].message.content or "").strip()
+        return _parse_json_object(content2)
 
 
 def classify_intent_json(system: str, user: str) -> dict[str, Any]:
@@ -148,7 +247,8 @@ def chat_completion(system: str, user: str, *, temperature: float = 0.4) -> str:
     if not client:
         raise RuntimeError(err or "Azure OpenAI not configured")
     deployment = deployment_name()
-    resp = client.chat.completions.create(
+    resp = _safe_chat_completions_create(
+        client,
         model=deployment,
         messages=[
             {"role": "system", "content": system},
@@ -157,6 +257,36 @@ def chat_completion(system: str, user: str, *, temperature: float = 0.4) -> str:
         temperature=temperature,
     )
     return (resp.choices[0].message.content or "").strip()
+
+
+def assistant_alternate_critical_narrative(
+    *,
+    user_message: str,
+    critical_count: int,
+    supplier_ids: list[str],
+) -> str | None:
+    """
+    Short Azure prose after alternate_count_for_critical metrics (chat UX).
+    """
+    if not llm_configured():
+        return None
+    ids = ", ".join(supplier_ids[:20])
+    system = (
+        "You help busy supply-chain managers. Write 2–4 short sentences in plain English (no markdown tables). "
+        "These suppliers are flagged overall CRITICAL in the portfolio risk model; explain briefly why considering "
+        "alternate sources matters. Say that ranked backup options are evaluated per focal supplier in the app's "
+        "Alternates panel. Use only the count and IDs provided — do not invent suppliers or numbers."
+    )
+    user = (
+        f"User asked: {user_message[:400]}\n"
+        f"Critical overall-risk suppliers in the alternate-sourcing pool: {critical_count}.\n"
+        f"Supplier IDs: {ids or '(none listed)'}"
+    )
+    try:
+        return chat_completion(system, user, temperature=0.35).strip()[:1800]
+    except Exception:
+        logger.exception("assistant_alternate_critical_narrative failed")
+        return None
 
 
 def chat_tool_loop(
@@ -192,7 +322,8 @@ def chat_tool_loop(
 
     last_text = ""
     for _ in range(max_rounds):
-        resp = client.chat.completions.create(
+        resp = _safe_chat_completions_create(
+            client,
             model=deployment,
             messages=msgs,
             tools=tools,
@@ -343,7 +474,8 @@ def methodology_qa_answer_stream(
         "If it does not contain the answer, say so. Reply in plain sentences (no JSON)."
     )
     user = f"Question: {question.strip()[:4000]}\n\nReference:\n{ref}"
-    stream = client.chat.completions.create(
+    stream = _safe_chat_completions_create(
+        client,
         model=deployment_name(),
         messages=[
             {"role": "system", "content": system},
@@ -412,6 +544,8 @@ def recommendation_agent(context: dict[str, Any]) -> dict[str, Any]:
     """
     system = (
         "You are a supply risk analyst assistant. Use ONLY the structured facts in user JSON. "
+        "If tracked_alternate_preferences is non-empty, treat those alternate_supplier_id values as "
+        "user-marked preferred alternates — mention them explicitly in recommendations when consistent with the scores. "
         "Do NOT invent numeric scores or supplier IDs. If data is missing, say so under missing_data_flags. "
         "Return JSON only with keys: "
         "risk_summary (string, same role as executive summary), "

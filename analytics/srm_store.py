@@ -134,6 +134,18 @@ def init_db(srm_root: Path) -> Path:
                 );
                 CREATE INDEX IF NOT EXISTS idx_alert_audit_alert ON alert_audit_log (alert_id, created_at DESC);
 
+                CREATE TABLE IF NOT EXISTS tracked_alternate_selections (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    focal_supplier_id TEXT NOT NULL,
+                    alternate_supplier_id TEXT NOT NULL,
+                    material_code TEXT NOT NULL DEFAULT '',
+                    note TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(focal_supplier_id, alternate_supplier_id, material_code)
+                );
+                CREATE INDEX IF NOT EXISTS idx_tracked_alt_focal ON tracked_alternate_selections (focal_supplier_id);
+
                 CREATE TABLE IF NOT EXISTS risk_snapshot_daily_rollup (
                     rollup_date TEXT NOT NULL,
                     source TEXT NOT NULL,
@@ -189,6 +201,27 @@ def _apply_schema_migrations(conn: sqlite3.Connection) -> None:
         acols.add("drivers_json")
     if "ai_driver_summary" not in acols:
         conn.execute("ALTER TABLE ai_runs ADD COLUMN ai_driver_summary TEXT")
+    cur = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tracked_alternate_selections'"
+    )
+    if not cur.fetchone():
+        conn.execute(
+            """
+            CREATE TABLE tracked_alternate_selections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                focal_supplier_id TEXT NOT NULL,
+                alternate_supplier_id TEXT NOT NULL,
+                material_code TEXT NOT NULL DEFAULT '',
+                note TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(focal_supplier_id, alternate_supplier_id, material_code)
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tracked_alt_focal ON tracked_alternate_selections (focal_supplier_id)"
+        )
 
 
 def _connect(path: Path) -> sqlite3.Connection:
@@ -328,7 +361,7 @@ def list_alerts(
     exclude_alert_types: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     path = db_path(srm_root)
-    lim = max(1, min(int(limit), 500))
+    lim = max(1, min(int(limit), 50000))
     norm_sev: list[str] = []
     if severities:
         for s in severities:
@@ -406,6 +439,88 @@ def list_recent_alerts_for_supplier(
             return [dict(row) for row in cur.fetchall()]
         finally:
             conn.close()
+
+
+def record_tracked_alternate(
+    srm_root: Path,
+    focal_supplier_id: str,
+    alternate_supplier_id: str,
+    *,
+    material_code: str | None = None,
+    note: str | None = None,
+) -> dict[str, Any]:
+    """User-marked preferred alternate for a focal supplier (used in AI decision context)."""
+    path = db_path(srm_root)
+    focal = str(focal_supplier_id).strip()
+    alt = str(alternate_supplier_id).strip()
+    if not focal or not alt:
+        raise ValueError("focal_supplier_id and alternate_supplier_id are required")
+    mc = (material_code or "").strip()
+    now = _utc_now()
+    with _lock:
+        conn = _connect(path)
+        try:
+            conn.execute(
+                """
+                INSERT INTO tracked_alternate_selections
+                (focal_supplier_id, alternate_supplier_id, material_code, note, created_at, updated_at)
+                VALUES (?,?,?,?,?,?)
+                ON CONFLICT(focal_supplier_id, alternate_supplier_id, material_code)
+                DO UPDATE SET note=excluded.note, updated_at=excluded.updated_at
+                """,
+                (focal, alt, mc, (note or "").strip(), now, now),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    return {"ok": True, "focal_supplier_id": focal, "alternate_supplier_id": alt, "material_code": mc}
+
+
+def list_tracked_alternates_for_focal(
+    srm_root: Path,
+    focal_supplier_id: str,
+    *,
+    limit: int = 25,
+) -> list[dict[str, Any]]:
+    path = db_path(srm_root)
+    focal = str(focal_supplier_id).strip()
+    if not focal:
+        return []
+    lim = max(1, min(int(limit), 100))
+    with _lock:
+        conn = _connect(path)
+        try:
+            cur = conn.execute(
+                """
+                SELECT * FROM tracked_alternate_selections
+                WHERE focal_supplier_id = ?
+                ORDER BY updated_at DESC
+                LIMIT ?
+                """,
+                (focal, lim),
+            )
+            return [dict(row) for row in cur.fetchall()]
+        finally:
+            conn.close()
+
+
+def preferred_alternate_ids_for_focal(
+    srm_root: Path,
+    focal_supplier_id: str,
+    *,
+    limit: int = 50,
+) -> frozenset[str]:
+    """
+    Alternate supplier IDs the user saved for this focal (tracked_alternate_selections).
+    Used to bump ranking toward previously accepted / pinned alternates.
+    """
+    rows = list_tracked_alternates_for_focal(srm_root, focal_supplier_id, limit=limit)
+    out: set[str] = set()
+    for r in rows:
+        aid = str(r.get("alternate_supplier_id") or "").strip()
+        if aid:
+            out.add(aid)
+    return frozenset(out)
 
 
 def create_alert(
@@ -1126,6 +1241,17 @@ def alert_statistics(srm_root: Path) -> dict[str, Any]:
                 by_type[str(row["alert_type"])] = int(row["n"])
             cur = conn.execute("SELECT COUNT(*) AS n FROM alerts")
             total = int(cur.fetchone()["n"])
-            return {"total": total, "by_status": by_status, "by_type": by_type}
+            cur = conn.execute(
+                "SELECT COUNT(*) AS n FROM alerts "
+                "WHERE LOWER(TRIM(COALESCE(status, ''))) = 'open' "
+                "AND UPPER(TRIM(COALESCE(severity, ''))) = 'CRITICAL'"
+            )
+            open_critical_count = int(cur.fetchone()["n"])
+            return {
+                "total": total,
+                "by_status": by_status,
+                "by_type": by_type,
+                "open_critical_count": open_critical_count,
+            }
         finally:
             conn.close()

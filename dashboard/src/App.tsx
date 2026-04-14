@@ -49,8 +49,14 @@ export default function App() {
     alertScanScopeIdsRef.current = ids
   }, [])
 
-  const loadOverview = useCallback((refresh = false) => {
-    const url = refresh ? '/api/overview?refresh=1' : '/api/overview'
+  const loadOverview = useCallback((refresh = false, opts?: { supplierIds?: string[]; quick?: boolean }) => {
+    const qs = new URLSearchParams()
+    if (refresh) qs.set('refresh', '1')
+    if (opts?.supplierIds && opts.supplierIds.length > 0) qs.set('supplier_ids', opts.supplierIds.join(','))
+    /** First paint: skip live yfinance/weather/news per supplier — can take many minutes for large portfolios. */
+    if (!refresh && opts?.quick) qs.set('live_fin_geo', 'false')
+    const q = qs.toString()
+    const url = q ? `/api/overview?${q}` : '/api/overview'
     return axios.get<OverviewResponse>(url).then((r) => {
       setOverview(r.data)
       return r.data
@@ -59,13 +65,13 @@ export default function App() {
 
   const refreshOpenAlerts = useCallback(() => {
     axios
-      .get<{ alerts: AlertRecord[] }>('/api/alerts?status=open&severity=critical&exclude_types=MANUAL')
+      .get<{ alerts: AlertRecord[] }>('/api/alerts?status=open&severity=critical&limit=10000')
       .then((r) => setOpenAlertCount(r.data.alerts?.length ?? 0))
       .catch(() => setOpenAlertCount(0))
   }, [])
 
   useEffect(() => {
-    loadOverview(false)
+    loadOverview(false, { quick: true })
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [loadOverview])
@@ -100,6 +106,7 @@ export default function App() {
     return undefined
   }, [navOpen])
 
+  /** Batch-only rebuild (no live fin/geo for every supplier). Use landing “Refresh data” for live pillar pulls. */
   const reloadOverview = useCallback(() => loadOverview(true), [loadOverview])
 
   const handleFetchLiveRefresh = useCallback(() => {
@@ -108,8 +115,11 @@ export default function App() {
     const scope = alertScanScopeIdsRef.current
     const payload =
       location.pathname === '/' && scope && scope.length > 0 ? { supplier_ids: scope } : {}
-    loadOverview(true)
-      .then(() => axios.post('/api/alerts/auto-scan', payload))
+    const p =
+      scope && scope.length === 0
+        ? loadOverview(true)
+        : loadOverview(true, scope && scope.length > 0 ? { supplierIds: scope } : undefined)
+    p.then(() => axios.post('/api/alerts/auto-scan', payload))
       .catch(() => {})
       .finally(() => {
         setRefreshing(false)
@@ -132,6 +142,13 @@ export default function App() {
 
   const refreshedIso = overview?.meta?.overview_generated_at
   const refreshHint = overview?.meta?.refresh_scope
+  const meta = overview?.meta
+  const liveFreshnessLine =
+    meta &&
+    (meta.live_fin_geo_applied ?? 0) > 0 &&
+    meta.live_fetch_workers != null
+      ? `Live fin/geo: ${meta.live_fin_geo_applied} suppliers · ${meta.live_geo_country_fetches ?? 0} country pulls · ${meta.live_fetch_workers} parallel workers`
+      : null
   const showGlobalHeader = location.pathname !== '/'
 
   return (
@@ -193,11 +210,16 @@ export default function App() {
                 <div className="text-xs text-blue-200/90 leading-snug min-w-0">
                   <div className="font-medium text-blue-100">Last updated</div>
                   <div className="tabular-nums text-blue-200">{formatRefreshedAt(refreshedIso)}</div>
+                  {liveFreshnessLine ? (
+                    <div className="mt-1 text-[10px] text-emerald-200/90 max-w-[min(100%,22rem)]" title={refreshHint}>
+                      {liveFreshnessLine}
+                    </div>
+                  ) : null}
                 </div>
               </div>
               <p className="text-[10px] text-blue-300/80 max-w-xl leading-relaxed sm:text-right">
-                Rebuilds overview from POs + merged batch files. Per-supplier live APIs:{' '}
-                <strong className="text-blue-200">Risk analysis</strong> → Fetch live.
+                First open uses batch scores (fast). Refresh data runs parallel live pulls — financial per supplier in
+                scope, geopolitical once per country — for your current filters (or the full list when none selected).
               </p>
             </div>
             <div className="px-6 flex items-center justify-between h-12">

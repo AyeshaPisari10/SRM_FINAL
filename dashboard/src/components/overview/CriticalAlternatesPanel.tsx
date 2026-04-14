@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import axios from 'axios'
 import AlternateSuppliersTable from './AlternateSuppliersTable'
 import type { AlertRecord } from '../../types/api'
 import type { SupplierRow } from '../../types/overview'
@@ -32,12 +31,14 @@ export default function CriticalAlternatesPanel({
   filteredRows,
   rowById,
   refreshKey = 0,
+  openAlertsForPortfolio,
 }: {
   filteredRows: SupplierRow[]
   rowById: Map<string, SupplierRow>
   refreshKey?: number
+  /** Open alerts (AUTO + MANUAL) for matching focal suppliers — passed into alternate AI synthesis */
+  openAlertsForPortfolio?: AlertRecord[]
 }) {
-  const [focalsFromAlerts, setFocalsFromAlerts] = useState<string[] | null>(null)
   const [expandedFocal, setExpandedFocal] = useState<string | null>(null)
 
   const criticalSorted = useMemo(() => {
@@ -53,43 +54,19 @@ export default function CriticalAlternatesPanel({
       })
   }, [filteredRows])
 
-  const fallbackFocals = useMemo(() => criticalSorted.slice(0, 5).map((x) => x.supplier_id), [criticalSorted])
-  const filterIdSet = useMemo(() => new Set(filteredRows.map((r) => r.supplier_id)), [filteredRows])
+  const focals = useMemo(() => criticalSorted.map((x) => x.supplier_id), [criticalSorted])
 
-  useEffect(() => {
-    let cancel = false
-    setFocalsFromAlerts(null)
-    axios
-      .get<{ alerts: AlertRecord[] }>(
-        '/api/alerts?status=open&limit=80&include_priority=1&severity=critical&exclude_types=MANUAL',
-      )
-      .then((r) => {
-        if (cancel) return
-        const list = r.data.alerts ?? []
-        const fromAlerts: string[] = []
-        const seen = new Set<string>()
-        list.sort((a, b) => {
-          const pa = a.priority_score != null && !Number.isNaN(Number(a.priority_score)) ? Number(a.priority_score) : -1
-          const pb = b.priority_score != null && !Number.isNaN(Number(b.priority_score)) ? Number(b.priority_score) : -1
-          return pb - pa
-        })
-        for (const al of list) {
-          const sid = String(al.supplier_id || '').trim()
-          if (!sid || !filterIdSet.has(sid)) continue
-          const row = rowById.get(sid)
-          if (!row || normLevel(row.overall_risk_level) !== 'CRITICAL') continue
-          if (seen.has(sid)) continue
-          seen.add(sid)
-          fromAlerts.push(sid)
-          if (fromAlerts.length >= 5) break
-        }
-        setFocalsFromAlerts(fromAlerts)
-      })
-      .catch(() => { if (!cancel) setFocalsFromAlerts([]) })
-    return () => { cancel = true }
-  }, [filterIdSet, rowById, refreshKey])
-
-  const focals = focalsFromAlerts && focalsFromAlerts.length > 0 ? focalsFromAlerts : fallbackFocals
+  const alertsByFocal = useMemo(() => {
+    const m = new Map<string, AlertRecord[]>()
+    for (const a of openAlertsForPortfolio ?? []) {
+      const sid = String(a.supplier_id || '').trim()
+      if (!sid) continue
+      const prev = m.get(sid) ?? []
+      prev.push(a)
+      m.set(sid, prev)
+    }
+    return m
+  }, [openAlertsForPortfolio])
 
   useEffect(() => {
     setExpandedFocal((cur) => (cur && focals.includes(cur) ? cur : null))
@@ -105,7 +82,7 @@ export default function CriticalAlternatesPanel({
           <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-slate-800">Alternates</h2>
           <span className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-indigo-600 px-1.5 text-[10px] font-bold tabular-nums text-white">0</span>
         </div>
-        <div className="px-5 py-8 text-center text-sm text-slate-400">No critical suppliers to show alternates for.</div>
+        <div className="px-5 py-8 text-center text-sm text-slate-400">No critical suppliers in the current filters — no alternates to rank.</div>
       </div>
     )
   }
@@ -115,14 +92,21 @@ export default function CriticalAlternatesPanel({
       id="alternate-suppliers"
       className="scroll-mt-4 rounded-2xl border border-slate-200/90 bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden"
     >
-      <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-        <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-slate-800">Alternates</h2>
-        <span className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-indigo-600 px-1.5 text-[10px] font-bold tabular-nums text-white">
-          {focals.length}
-        </span>
+      <div className="border-b border-slate-100 px-5 py-4">
+        <div className="flex items-center gap-3">
+          <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-slate-800">Alternates</h2>
+          <span className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-indigo-600 px-1.5 text-[10px] font-bold tabular-nums text-white">
+            {focals.length}
+          </span>
+        </div>
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+          One row per <span className="font-semibold text-slate-700">CRITICAL</span> supplier in your current filters. Ranked alternates use shared materials, overview risk, and a live risk pass on top candidates (
+          <span className="font-mono">full_pipeline</span>
+          ). Use <span className="font-semibold text-emerald-800">Accept solution</span> to save a preferred alternate in the database; the assistant and ranking use it on the next refresh.
+        </p>
       </div>
 
-      <div className="max-h-[420px] overflow-y-auto scrollbar-thin">
+      <div className="max-h-[520px] overflow-y-auto scrollbar-thin">
         <table className="w-full text-left text-sm">
           <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm">
             <tr className="border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -151,6 +135,7 @@ export default function CriticalAlternatesPanel({
                   row={row}
                   rowById={rowById}
                   refreshKey={refreshKey}
+                  focalAlerts={alertsByFocal.get(fid) ?? []}
                 />
               )
             })}
@@ -171,6 +156,7 @@ function FocalTableRow({
   row,
   rowById,
   refreshKey,
+  focalAlerts,
 }: {
   fid: string
   name?: string
@@ -181,6 +167,7 @@ function FocalTableRow({
   row: SupplierRow | undefined
   rowById: Map<string, SupplierRow>
   refreshKey: number
+  focalAlerts: AlertRecord[]
 }) {
   const badge = riskBadge(level)
 
@@ -217,6 +204,7 @@ function FocalTableRow({
               focalRow={row}
               rowById={rowById}
               refreshKey={refreshKey}
+              focalAlerts={focalAlerts}
             />
           </td>
         </tr>
